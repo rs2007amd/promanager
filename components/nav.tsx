@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { signOut } from "@/auth";
 import { LogoIcon, LogOutIcon } from "./icons";
-import { NavLinks, type NavLink } from "./nav-links";
+import { MobileMenu, NavLinks, type NavLink } from "./nav-links";
 
 function initials(name?: string | null) {
   if (!name) return "?";
@@ -22,7 +22,9 @@ export function Nav({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-6xl items-center gap-x-3 px-4 py-3 sm:px-6 lg:gap-x-6">
+        <MobileMenu links={links} />
+
         <Link href={links[0]?.href ?? "/"} className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
             <LogoIcon className="size-4.5" />
@@ -30,7 +32,7 @@ export function Nav({
           <span className="font-semibold tracking-tight">{title}</span>
         </Link>
 
-        <div className="order-3 w-full sm:order-none sm:w-auto sm:flex-1">
+        <div className="hidden lg:block lg:flex-1">
           <NavLinks links={links} />
         </div>
 
@@ -46,7 +48,7 @@ export function Nav({
               <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
                 {initials(userName)}
               </span>
-              <div className="hidden leading-tight md:block">
+              <div className="hidden leading-tight lg:block">
                 <div className="text-sm font-medium">{userName}</div>
                 {roleLabel && <div className="text-xs text-muted">{roleLabel}</div>}
               </div>

@@ -6,7 +6,10 @@ export const proxy = auth((req) => {
   const path = req.nextUrl.pathname;
 
   if (!session) {
-    return NextResponse.redirect(new URL("/login", req.nextUrl));
+    // Remember where they were going so login can send them back
+    const login = new URL("/login", req.nextUrl);
+    login.searchParams.set("callbackUrl", path + req.nextUrl.search);
+    return NextResponse.redirect(login);
   }
 
   if (path.startsWith("/manager") && session.user.role !== "MANAGER") {

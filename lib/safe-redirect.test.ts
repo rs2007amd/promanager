@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { pathForRole, safeRedirectPath } from "./safe-redirect";
+
+describe("safeRedirectPath", () => {
+  it("keeps same-site paths with query and hash", () => {
+    expect(safeRedirectPath("/manager/leases/abc")).toBe("/manager/leases/abc");
+    expect(safeRedirectPath("/tenant/payments?x=1#top")).toBe("/tenant/payments?x=1#top");
+  });
+
+  it.each([
+    undefined,
+    null,
+    123,
+    "",
+    "manager",
+    "https://evil.example/x",
+    "//evil.example/x",
+    "/\\evil.example",
+    "\\\\evil.example",
+    "javascript:alert(1)",
+    "/login",
+    "/login?callbackUrl=/manager",
+  ])("falls back to / for %s", (raw) => {
+    expect(safeRedirectPath(raw)).toBe("/");
+  });
+
+  it("uses a custom fallback", () => {
+    expect(safeRedirectPath("https://evil.example", "/home")).toBe("/home");
+  });
+});
+
+describe("pathForRole", () => {
+  it("keeps a path inside the user's own area", () => {
+    expect(pathForRole("/manager/leases?x=1", "MANAGER")).toBe("/manager/leases?x=1");
+    expect(pathForRole("/tenant/payments", "TENANT")).toBe("/tenant/payments");
+    expect(pathForRole("/", "TENANT")).toBe("/");
+  });
+
+  it("sends users away from the other role's area", () => {
+    expect(pathForRole("/manager/properties", "TENANT")).toBe("/");
+    expect(pathForRole("/manager", "TENANT")).toBe("/");
+    expect(pathForRole("/tenant", "MANAGER")).toBe("/");
+    expect(pathForRole("/tenant/payments", undefined)).toBe("/");
+  });
+
+  it("does not confuse similar-looking paths", () => {
+    expect(pathForRole("/managers-guide", "TENANT")).toBe("/managers-guide");
+  });
+});

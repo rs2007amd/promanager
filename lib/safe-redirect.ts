@@ -1,0 +1,30 @@
+// Turns a user-supplied "come back here after login" value into a safe,
+// same-site path. Anything else (absolute URLs, protocol-relative "//evil",
+// backslash tricks, non-strings) falls back to "/".
+export function safeRedirectPath(raw: unknown, fallback = "/"): string {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > 2048) return fallback;
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return fallback;
+
+  const base = "http://internal.invalid";
+  let url: URL;
+  try {
+    url = new URL(raw, base);
+  } catch {
+    return fallback;
+  }
+  if (url.origin !== base) return fallback;
+
+  const path = url.pathname + url.search + url.hash;
+  // Sending people back to the login page would just loop
+  if (path === "/login" || path.startsWith("/login?") || path.startsWith("/login/")) return fallback;
+  return path;
+}
+
+// Each role has its own area. A path inside the other role's area falls back
+// to "/", which sends the user to their own home.
+export function pathForRole(path: string, role: "MANAGER" | "TENANT" | undefined): string {
+  const inArea = (area: string) => path === area || path.startsWith(`${area}/`) || path.startsWith(`${area}?`);
+  if (inArea("/manager") && role !== "MANAGER") return "/";
+  if (inArea("/tenant") && role !== "TENANT") return "/";
+  return path;
+}
