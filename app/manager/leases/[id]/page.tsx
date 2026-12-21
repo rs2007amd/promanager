@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { endLease, markPaymentPaid } from "../actions";
@@ -30,48 +32,58 @@ export default async function LeasePage({
     d.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
   const now = new Date();
 
-  return (
-    <main className="mx-auto max-w-4xl space-y-8 p-6">
-      <div>
-        <Link href="/manager/leases" className="text-sm text-blue-600 underline">
-          All leases
-        </Link>
-        <h1 className="mt-2 text-2xl font-semibold">
-          {lease.unit.property.name}, Unit {lease.unit.unitNumber}
-        </h1>
-        <p className="text-sm text-gray-600">
-          Status: {lease.status === "ACTIVE" ? "Active" : lease.status === "ENDED" ? "Ended" : "Pending"}
-        </p>
-      </div>
-
-      <section className="rounded border p-4 text-sm">
-        <p>
-          Tenant:{" "}
-          <Link href={`/manager/tenants/${lease.tenantId}`} className="text-blue-600 underline">
+  const facts: { label: string; value: React.ReactNode }[] = [
+    {
+      label: "Tenant",
+      value: (
+        <>
+          <Link href={`/manager/tenants/${lease.tenantId}`} className="link">
             {lease.tenant.user.name}
-          </Link>{" "}
-          ({lease.tenant.user.email})
-        </p>
-        <p>
-          Term: {fmt(lease.startDate)} to {fmt(lease.endDate)}
-        </p>
-        <p>
-          Rent: ${Number(lease.rentAmount).toLocaleString()} per month, due on
-          day {lease.dueDay}
-        </p>
-        <p>Security deposit: ${Number(lease.securityDeposit).toLocaleString()}</p>
+          </Link>
+          <span className="block truncate text-xs font-normal text-muted">{lease.tenant.user.email}</span>
+        </>
+      ),
+    },
+    { label: "Term", value: `${fmt(lease.startDate)} – ${fmt(lease.endDate)}` },
+    {
+      label: "Rent",
+      value: (
+        <>
+          ${Number(lease.rentAmount).toLocaleString()}/mo
+          <span className="block text-xs font-normal text-muted">Due on day {lease.dueDay}</span>
+        </>
+      ),
+    },
+    { label: "Security deposit", value: `$${Number(lease.securityDeposit).toLocaleString()}` },
+  ];
+
+  return (
+    <main className="page">
+      <PageHeader
+        title={`${lease.unit.property.name}, Unit ${lease.unit.unitNumber}`}
+        badge={<StatusBadge status={lease.status} />}
+        back={{ href: "/manager/leases", label: "All leases" }}
+      />
+
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {facts.map((f) => (
+          <div key={f.label} className="card min-w-0 space-y-1 p-5 sm:p-5">
+            <div className="text-xs font-medium tracking-wide text-muted uppercase">{f.label}</div>
+            <div className="font-semibold">{f.value}</div>
+          </div>
+        ))}
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Rent charges</h2>
+      <section className="space-y-4">
+        <h2 className="section-title">Rent charges</h2>
         {lease.payments.length === 0 ? (
-          <p className="text-sm text-gray-600">No charges yet.</p>
+          <div className="empty py-10">No charges yet.</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="table-wrap">
+            <table className="table">
               <thead>
-                <tr className="border-b">
-                  <th className="py-2">Month</th>
+                <tr>
+                  <th>Month</th>
                   <th>Amount</th>
                   <th>Due</th>
                   <th>Status</th>
@@ -83,22 +95,18 @@ export default async function LeasePage({
                   const unpaid = p.status === "PENDING" || p.status === "FAILED";
                   const overdue = unpaid && p.dueDate < now;
                   return (
-                    <tr key={p.id} className="border-b align-top">
-                      <td className="py-2">{month(p.periodMonth)}</td>
-                      <td>${Number(p.amount).toLocaleString()}</td>
-                      <td>{fmt(p.dueDate)}</td>
+                    <tr key={p.id}>
+                      <td className="font-medium">{month(p.periodMonth)}</td>
+                      <td className="tabular-nums">${Number(p.amount).toLocaleString()}</td>
+                      <td className="text-muted">{fmt(p.dueDate)}</td>
                       <td>
-                        {p.status === "PAID"
-                          ? `Paid${p.method ? ` (${p.method})` : ""}`
-                          : overdue
-                            ? "Overdue"
-                            : "Due"}
-                      </td>
-                      <td>
-                        {unpaid && (
-                          <MarkPaidForm action={markPaymentPaid.bind(null, p.id)} />
+                        {p.status === "PAID" ? (
+                          <StatusBadge status="PAID" label={`Paid${p.method ? ` (${p.method})` : ""}`} />
+                        ) : (
+                          <StatusBadge status={overdue ? "OVERDUE" : "DUE"} />
                         )}
                       </td>
+                      <td>{unpaid && <MarkPaidForm action={markPaymentPaid.bind(null, p.id)} />}</td>
                     </tr>
                   );
                 })}
@@ -109,15 +117,16 @@ export default async function LeasePage({
       </section>
 
       {lease.status === "ACTIVE" && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-medium text-red-600">End lease</h2>
-          <p className="text-sm text-gray-600">
+        <section className="card-danger max-w-2xl space-y-3">
+          <h2 className="section-title text-danger">End lease</h2>
+          <p className="text-sm text-muted">
             Marks the lease ended and the unit vacant. Future unpaid charges are
             removed. Past charges stay on record.
           </p>
           <ActionButton
             action={endLease.bind(null, lease.id)}
             label="End lease"
+            variant="danger"
             confirmMessage="End this lease and mark the unit vacant?"
           />
         </section>

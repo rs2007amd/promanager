@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeleteButton } from "@/components/delete-button";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { deleteUnit, updateUnit } from "../../../actions";
@@ -21,30 +22,30 @@ export default async function EditUnitPage({
   if (!unit) notFound();
 
   return (
-    <main className="mx-auto max-w-2xl space-y-8 p-6">
-      <div>
-        <Link href={`/manager/properties/${id}`} className="text-sm text-blue-600 underline">
-          Back to {unit.property.name}
-        </Link>
-        <h1 className="mt-2 text-2xl font-semibold">Edit unit {unit.unitNumber}</h1>
-        <p className="text-sm text-gray-600">
-          Status: {unit.status === "OCCUPIED" ? "Occupied" : "Vacant"}
-        </p>
-      </div>
-
-      <UnitForm
-        action={updateUnit.bind(null, unit.id)}
-        submitLabel="Save changes"
-        defaults={{
-          unitNumber: unit.unitNumber,
-          bedrooms: String(unit.bedrooms),
-          bathrooms: String(Number(unit.bathrooms)),
-          monthlyRent: String(Number(unit.monthlyRent)),
-        }}
+    <main className="page-narrow">
+      <PageHeader
+        title={`Unit ${unit.unitNumber}`}
+        badge={<StatusBadge status={unit.status} />}
+        description={unit.property.name}
+        back={{ href: `/manager/properties/${id}`, label: `Back to ${unit.property.name}` }}
       />
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium text-red-600">Danger zone</h2>
+      <section className="card">
+        <UnitForm
+          action={updateUnit.bind(null, unit.id)}
+          submitLabel="Save changes"
+          defaults={{
+            unitNumber: unit.unitNumber,
+            bedrooms: String(unit.bedrooms),
+            bathrooms: String(Number(unit.bathrooms)),
+            monthlyRent: String(Number(unit.monthlyRent)),
+          }}
+        />
+      </section>
+
+      <section className="card-danger space-y-3">
+        <h2 className="section-title text-danger">Danger zone</h2>
+        <p className="text-sm text-muted">Deleting a unit cannot be undone.</p>
         <DeleteButton
           action={deleteUnit.bind(null, id, unit.id)}
           label="Delete unit"

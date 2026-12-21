@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BuildingIcon, PlusIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
 import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 
@@ -11,52 +13,64 @@ export default async function PropertiesPage() {
   });
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Properties</h1>
-        <Link
-          href="/manager/properties/new"
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white"
-        >
-          Add property
-        </Link>
-      </div>
+    <main className="page">
+      <PageHeader
+        title="Properties"
+        description={`${properties.length} ${properties.length === 1 ? "property" : "properties"} in your portfolio`}
+        actions={
+          <Link href="/manager/properties/new" className="btn btn-primary">
+            <PlusIcon /> Add property
+          </Link>
+        }
+      />
 
       {properties.length === 0 ? (
-        <p className="text-gray-600">No properties yet. Add your first one.</p>
+        <div className="empty">
+          <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-brand">
+            <BuildingIcon className="size-5" />
+          </span>
+          <p className="font-medium text-foreground">No properties yet</p>
+          <p>Add your first property to start tracking units and leases.</p>
+          <Link href="/manager/properties/new" className="btn btn-primary btn-sm mt-1">
+            <PlusIcon className="size-3.5" /> Add property
+          </Link>
+        </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b">
-                <th className="py-2">Property</th>
-                <th>Address</th>
-                <th>Type</th>
-                <th>Units</th>
-                <th>Occupied</th>
-              </tr>
-            </thead>
-            <tbody>
-              {properties.map((p) => (
-                <tr key={p.id} className="border-b">
-                  <td className="py-2">
-                    <Link
-                      href={`/manager/properties/${p.id}`}
-                      className="text-blue-600 underline"
-                    >
-                      {p.name}
-                    </Link>
-                  </td>
-                  <td>
-                    {p.address}, {p.city}, {p.state} {p.zip}
-                  </td>
-                  <td>{p.propertyType}</td>
-                  <td>{p.units.length}</td>
-                  <td>{p.units.filter((u) => u.status === "OCCUPIED").length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {properties.map((p) => {
+            const occupied = p.units.filter((u) => u.status === "OCCUPIED").length;
+            const pct = p.units.length ? Math.round((occupied / p.units.length) * 100) : 0;
+            return (
+              <Link
+                key={p.id}
+                href={`/manager/properties/${p.id}`}
+                className="card group flex flex-col gap-4 transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                    <BuildingIcon className="size-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="truncate font-semibold group-hover:text-brand">{p.name}</h2>
+                    <p className="truncate text-sm text-muted">
+                      {p.address}, {p.city}, {p.state} {p.zip}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-auto space-y-2">
+                  <div className="flex items-center justify-between text-xs text-muted">
+                    <span className="rounded-md bg-surface-muted px-2 py-0.5 font-medium">{p.propertyType}</span>
+                    <span className="tabular-nums">
+                      {occupied}/{p.units.length} units occupied
+                    </span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                    <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       )}
     </main>

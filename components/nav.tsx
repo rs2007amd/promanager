@@ -1,39 +1,61 @@
 import Link from "next/link";
 import { signOut } from "@/auth";
+import { LogoIcon, LogOutIcon } from "./icons";
+import { NavLinks, type NavLink } from "./nav-links";
 
-type NavLink = { href: string; label: string };
+function initials(name?: string | null) {
+  if (!name) return "?";
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts.at(-1)![0] : "")).toUpperCase();
+}
 
 export function Nav({
   title,
   userName,
+  roleLabel,
   links,
 }: {
   title: string;
   userName?: string | null;
+  roleLabel?: string;
   links: NavLink[];
 }) {
   return (
-    <header className="border-b">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 p-4">
-        <div className="flex items-center gap-6">
-          <span className="font-semibold">{title}</span>
-          <nav className="flex gap-4 text-sm">
-            {links.map((link) => (
-              <Link key={link.href} href={link.href} className="hover:underline">
-                {link.label}
-              </Link>
-            ))}
-          </nav>
+    <header className="sticky top-0 z-30 border-b border-line bg-surface/80 backdrop-blur-md">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+        <Link href={links[0]?.href ?? "/"} className="flex items-center gap-2.5">
+          <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+            <LogoIcon className="size-4.5" />
+          </span>
+          <span className="font-semibold tracking-tight">{title}</span>
+        </Link>
+
+        <div className="order-3 w-full sm:order-none sm:w-auto sm:flex-1">
+          <NavLinks links={links} />
         </div>
+
         <form
           action={async () => {
             "use server";
             await signOut({ redirectTo: "/login" });
           }}
-          className="flex items-center gap-3"
+          className="ml-auto flex items-center gap-3"
         >
-          {userName && <span className="text-sm text-gray-600">{userName}</span>}
-          <button className="rounded border px-3 py-1 text-sm">Sign out</button>
+          {userName && (
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+                {initials(userName)}
+              </span>
+              <div className="hidden leading-tight md:block">
+                <div className="text-sm font-medium">{userName}</div>
+                {roleLabel && <div className="text-xs text-muted">{roleLabel}</div>}
+              </div>
+            </div>
+          )}
+          <button className="btn btn-secondary btn-sm" title="Sign out">
+            <LogOutIcon className="size-3.5" />
+            <span className="hidden sm:inline">Sign out</span>
+          </button>
         </form>
       </div>
     </header>

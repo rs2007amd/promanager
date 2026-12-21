@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import type { FormState } from "@/lib/form-state";
+import { FormMessage, SubmitButton } from "./form-status";
 
 export function DeleteButton({
   action,
@@ -15,17 +16,17 @@ export function DeleteButton({
   const [state, formAction, pending] = useActionState(action, {});
 
   return (
-    <form action={formAction} className="space-y-2">
-      <button
-        disabled={pending}
+    <form action={formAction} className="space-y-3">
+      <SubmitButton
+        pending={pending}
+        label={label}
+        pendingLabel="Deleting..."
+        className="btn btn-danger"
         onClick={(e) => {
           if (!confirm(confirmMessage)) e.preventDefault();
         }}
-        className="rounded border border-red-600 px-3 py-1 text-sm text-red-600 disabled:opacity-50"
-      >
-        {pending ? "Deleting..." : label}
-      </button>
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      />
+      <FormMessage error={state.error} />
     </form>
   );
 }

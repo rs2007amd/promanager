@@ -9,6 +9,8 @@ type Props = {
   errors?: string[];
   options?: readonly Option[];
   required?: boolean;
+  placeholder?: string;
+  hint?: string;
 };
 
 export function FormField({
@@ -20,14 +22,18 @@ export function FormField({
   errors,
   options,
   required = true,
+  placeholder,
+  hint,
 }: Props) {
   const id = `field-${name}`;
-  const className = "w-full rounded border p-2";
+  const invalid = errors && errors.length > 0 ? true : undefined;
+  const describedBy = [invalid && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ") || undefined;
 
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="text-sm font-medium">
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="label">
         {label}
+        {!required && <span className="ml-1 font-normal text-muted">(optional)</span>}
       </label>
       {options ? (
         <select
@@ -35,7 +41,9 @@ export function FormField({
           name={name}
           defaultValue={defaultValue}
           required={required}
-          className={className}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
+          className="input"
         >
           {options.map((o) => {
             const value = typeof o === "string" ? o : o.value;
@@ -55,14 +63,26 @@ export function FormField({
           step={step}
           defaultValue={defaultValue}
           required={required}
-          className={className}
+          placeholder={placeholder}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
+          className="input"
         />
       )}
-      {errors?.map((e) => (
-        <p key={e} className="text-sm text-red-600">
-          {e}
+      {hint && !invalid && (
+        <p id={`${id}-hint`} className="text-xs text-muted">
+          {hint}
         </p>
-      ))}
+      )}
+      {invalid && (
+        <div id={`${id}-error`} className="space-y-0.5">
+          {errors!.map((e) => (
+            <p key={e} className="field-error">
+              {e}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

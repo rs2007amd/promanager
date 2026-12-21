@@ -12,6 +12,7 @@ export default async function ManagerLayout({
     <>
       <Nav
         title="PropManager"
+        roleLabel="Property manager"
         userName={session.user.name}
         links={[
           { href: "/manager", label: "Dashboard" },

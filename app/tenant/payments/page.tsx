@@ -1,4 +1,7 @@
 import { auth } from "@/auth";
+import { CreditCardIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { prisma } from "@/lib/prisma";
 import { createRentCheckout } from "../actions";
 
@@ -10,46 +13,66 @@ export default async function TenantPayments() {
     where: { lease: { tenant: { userId: session.user.id } } },
     orderBy: { periodMonth: "desc" },
   });
+  const now = new Date();
 
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-6">
-      <h1 className="text-2xl font-semibold">Rent payments</h1>
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr className="border-b">
-            <th className="py-2">Month</th>
-            <th>Amount</th>
-            <th>Due</th>
-            <th>Status</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {payments.map((p) => (
-            <tr key={p.id} className="border-b">
-              <td className="py-2">
-                {p.periodMonth.toLocaleString("en-US", {
-                  month: "long",
-                  year: "numeric",
-                  timeZone: "UTC",
-                })}
-              </td>
-              <td>${Number(p.amount).toLocaleString()}</td>
-              <td>{p.dueDate.toLocaleDateString("en-US", { timeZone: "UTC" })}</td>
-              <td>{p.status}</td>
-              <td>
-                {p.status !== "PAID" && (
-                  <form action={createRentCheckout.bind(null, p.id)}>
-                    <button className="rounded bg-blue-600 px-3 py-1 text-white">
-                      Pay rent
-                    </button>
-                  </form>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <main className="page-narrow">
+      <PageHeader title="Rent payments" description="Your rent charges and payment history." />
+
+      {payments.length === 0 ? (
+        <div className="empty">
+          <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-brand">
+            <CreditCardIcon className="size-5" />
+          </span>
+          <p className="font-medium text-foreground">No rent charges yet</p>
+          <p>Charges appear here once your lease starts.</p>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th>Amount</th>
+                <th>Due</th>
+                <th>Status</th>
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map((p) => {
+                const unpaid = p.status !== "PAID";
+                const status = !unpaid ? "PAID" : p.status === "FAILED" ? "FAILED" : p.dueDate < now ? "OVERDUE" : "DUE";
+                return (
+                  <tr key={p.id}>
+                    <td className="font-medium">
+                      {p.periodMonth.toLocaleString("en-US", {
+                        month: "long",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      })}
+                    </td>
+                    <td className="tabular-nums">${Number(p.amount).toLocaleString()}</td>
+                    <td className="text-muted">{p.dueDate.toLocaleDateString("en-US", { timeZone: "UTC" })}</td>
+                    <td>
+                      <StatusBadge status={status} />
+                    </td>
+                    <td className="text-right">
+                      {unpaid && (
+                        <form action={createRentCheckout.bind(null, p.id)}>
+                          <button className="btn btn-primary btn-sm">Pay rent</button>
+                        </form>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </main>
   );
 }

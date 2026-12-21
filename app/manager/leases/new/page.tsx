@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { AlertIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
 import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { createLease } from "../actions";
@@ -29,24 +31,25 @@ export default async function NewLeasePage() {
         : null;
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 p-6">
-      <h1 className="text-2xl font-semibold">New lease</h1>
+    <main className="page-narrow">
+      <PageHeader
+        title="New lease"
+        description="Creating a lease marks the unit occupied and adds the first rent charge. If the due day has already passed this month, the charge will show as overdue."
+        back={{ href: "/manager/leases", label: "All leases" }}
+      />
 
       {missing ? (
-        <p className="text-gray-600">
-          {missing.text}{" "}
-          <Link href={missing.href} className="text-blue-600 underline">
-            {missing.link}
-          </Link>{" "}
-          first.
-        </p>
+        <div className="empty">
+          <span className="grid size-10 place-items-center rounded-full bg-warning-soft text-warning">
+            <AlertIcon className="size-5" />
+          </span>
+          <p className="font-medium text-foreground">{missing.text}</p>
+          <Link href={missing.href} className="btn btn-primary btn-sm">
+            {missing.link} first
+          </Link>
+        </div>
       ) : (
-        <>
-          <p className="text-sm text-gray-600">
-            Creating a lease marks the unit occupied and adds the first rent
-            charge. If the due day has already passed this month, the charge
-            will show as overdue.
-          </p>
+        <div className="card">
           <LeaseForm
             action={createLease}
             tenants={tenants.map((t) => ({
@@ -58,7 +61,7 @@ export default async function NewLeasePage() {
               label: `${u.property.name}, ${u.unitNumber} ($${Number(u.monthlyRent).toLocaleString()}/mo)`,
             }))}
           />
-        </>
+        </div>
       )}
     </main>
   );

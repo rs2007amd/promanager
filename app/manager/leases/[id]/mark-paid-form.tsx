@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { SubmitButton } from "@/components/form-status";
 import type { FormState } from "@/lib/form-state";
 import { PAYMENT_METHODS } from "@/lib/validation/tenant-lease";
 
@@ -13,17 +14,15 @@ export function MarkPaidForm({
 
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
-      <select name="method" defaultValue="check" className="rounded border p-1 text-sm">
+      <select name="method" defaultValue="check" aria-label="Payment method" className="input input-sm w-auto">
         {PAYMENT_METHODS.map((m) => (
           <option key={m} value={m}>
             {m}
           </option>
         ))}
       </select>
-      <button disabled={pending} className="rounded border px-2 py-1 text-sm disabled:opacity-50">
-        {pending ? "Saving..." : "Mark paid"}
-      </button>
-      {state.error && <span className="text-sm text-red-600">{state.error}</span>}
+      <SubmitButton pending={pending} label="Mark paid" className="btn btn-secondary btn-sm" />
+      {state.error && <span className="field-error">{state.error}</span>}
     </form>
   );
 }

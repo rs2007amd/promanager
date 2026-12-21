@@ -1,14 +1,22 @@
 "use client";
 
+import { useTransition } from "react";
 import { RequestStatus } from "@prisma/client";
 import { updateRequestStatus } from "@/app/tenant/maintenance/actions";
 
 export function StatusSelect({ id, current }: { id: string; current: RequestStatus }) {
+  const [pending, startTransition] = useTransition();
+
   return (
     <select
       defaultValue={current}
-      onChange={(e) => updateRequestStatus(id, e.target.value as RequestStatus)}
-      className="rounded border p-1 text-sm"
+      aria-label="Request status"
+      disabled={pending}
+      onChange={(e) => {
+        const next = e.target.value as RequestStatus;
+        startTransition(() => updateRequestStatus(id, next));
+      }}
+      className="input input-sm w-auto disabled:opacity-60"
     >
       <option value="OPEN">Open</option>
       <option value="IN_PROGRESS">In progress</option>
