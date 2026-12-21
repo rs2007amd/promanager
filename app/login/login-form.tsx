@@ -7,7 +7,14 @@ import { authenticate } from "./actions";
 
 type DevAccount = { label: string; email: string; password: string };
 
-export function LoginForm({ devAccounts = [] }: { devAccounts?: DevAccount[] }) {
+export function LoginForm({
+  devAccounts = [],
+  callbackUrl,
+}: {
+  devAccounts?: DevAccount[];
+  // Where to go after signing in; checked again on the server
+  callbackUrl?: string;
+}) {
   const [error, action, pending] = useActionState(authenticate, undefined);
   const [showPassword, setShowPassword] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -21,6 +28,7 @@ export function LoginForm({ devAccounts = [] }: { devAccounts?: DevAccount[] }) 
   return (
     <div className="space-y-6">
       <form action={action} className="space-y-5">
+        {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
         <div className="space-y-1.5">
           <label htmlFor="email" className="label">
             Email

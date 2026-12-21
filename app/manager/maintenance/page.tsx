@@ -1,6 +1,5 @@
 import { ImageIcon, WrenchIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
-import { StatusBadge } from "@/components/status-badge";
 import { StatusSelect } from "@/components/status-select";
 import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
@@ -47,10 +46,7 @@ export default async function ManagerMaintenance() {
               {requests.map((r) => (
                 <tr key={r.id} className="align-top">
                   <td className="max-w-sm">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{r.title}</span>
-                      <StatusBadge status={r.status} />
-                    </div>
+                    <div className="font-medium">{r.title}</div>
                     <div className="mt-1 line-clamp-2 text-muted">{r.description}</div>
                     <div className="mt-1 text-xs text-muted">
                       {r.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })}

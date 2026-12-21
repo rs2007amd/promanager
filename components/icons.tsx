@@ -144,3 +144,13 @@ export const SpinnerIcon = ({ className = "size-4", ...p }: IconProps) => (
     <path d="M21 12a9 9 0 1 1-6.2-8.6" />
   </Svg>
 );
+export const MenuIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 6h16M4 12h16M4 18h16" />
+  </Svg>
+);
+export const XIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M18 6 6 18M6 6l12 12" />
+  </Svg>
+);

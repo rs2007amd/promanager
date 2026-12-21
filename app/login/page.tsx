@@ -12,7 +12,12 @@ const features = [
   "Online rent payments and maintenance requests for tenants",
 ];
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+}) {
+  const { callbackUrl } = await searchParams;
   const isDev = process.env.NODE_ENV !== "production";
   // Seed-script accounts, offered as one-click fill-ins during development only
   const devAccounts = isDev
@@ -77,7 +82,10 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <LoginForm devAccounts={devAccounts} />
+          <LoginForm
+            devAccounts={devAccounts}
+            callbackUrl={typeof callbackUrl === "string" ? callbackUrl : undefined}
+          />
 
           <p className="text-center text-xs text-muted">
             Tenant without a login? Ask your property manager for an invite.
