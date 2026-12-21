@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { PlusIcon, UsersIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/status-badge";
 import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 
@@ -17,26 +20,31 @@ export default async function TenantsPage() {
   });
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Tenants</h1>
-        <Link
-          href="/manager/tenants/new"
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white"
-        >
-          Add tenant
-        </Link>
-      </div>
+    <main className="page">
+      <PageHeader
+        title="Tenants"
+        description={`${tenants.length} ${tenants.length === 1 ? "tenant" : "tenants"}`}
+        actions={
+          <Link href="/manager/tenants/new" className="btn btn-primary">
+            <PlusIcon /> Add tenant
+          </Link>
+        }
+      />
 
       {tenants.length === 0 ? (
-        <p className="text-gray-600">No tenants yet.</p>
+        <div className="empty">
+          <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-brand">
+            <UsersIcon className="size-5" />
+          </span>
+          <p className="font-medium text-foreground">No tenants yet</p>
+          <p>Add a tenant to create their login and assign a lease.</p>
+        </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+        <div className="table-wrap">
+          <table className="table">
             <thead>
-              <tr className="border-b">
-                <th className="py-2">Name</th>
-                <th>Email</th>
+              <tr>
+                <th>Name</th>
                 <th>Phone</th>
                 <th>Current unit</th>
               </tr>
@@ -45,21 +53,30 @@ export default async function TenantsPage() {
               {tenants.map((t) => {
                 const lease = t.leases[0];
                 return (
-                  <tr key={t.id} className="border-b">
-                    <td className="py-2">
-                      <Link
-                        href={`/manager/tenants/${t.id}`}
-                        className="text-blue-600 underline"
-                      >
-                        {t.user.name}
+                  <tr key={t.id}>
+                    <td>
+                      <Link href={`/manager/tenants/${t.id}`} className="group flex items-center gap-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+                          {t.user.name
+                            .split(/\s+/)
+                            .map((s) => s[0])
+                            .slice(0, 2)
+                            .join("")
+                            .toUpperCase()}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block font-medium group-hover:text-brand">{t.user.name}</span>
+                          <span className="block truncate text-xs text-muted">{t.user.email}</span>
+                        </span>
                       </Link>
                     </td>
-                    <td>{t.user.email}</td>
-                    <td>{t.phone ?? ""}</td>
+                    <td className="text-muted">{t.phone ?? "—"}</td>
                     <td>
-                      {lease
-                        ? `${lease.unit.property.name}, ${lease.unit.unitNumber}`
-                        : "No active lease"}
+                      {lease ? (
+                        `${lease.unit.property.name}, ${lease.unit.unitNumber}`
+                      ) : (
+                        <Badge>No active lease</Badge>
+                      )}
                     </td>
                   </tr>
                 );

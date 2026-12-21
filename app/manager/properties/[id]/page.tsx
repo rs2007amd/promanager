@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeleteButton } from "@/components/delete-button";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { createUnit, deleteProperty, updateProperty } from "../actions";
@@ -22,89 +24,92 @@ export default async function PropertyPage({
   if (!property) notFound();
 
   return (
-    <main className="mx-auto max-w-4xl space-y-10 p-6">
-      <div>
-        <Link href="/manager/properties" className="text-sm text-blue-600 underline">
-          All properties
-        </Link>
-        <h1 className="mt-2 text-2xl font-semibold">{property.name}</h1>
-      </div>
+    <main className="page">
+      <PageHeader
+        title={property.name}
+        description={`${property.address}, ${property.city}, ${property.state} ${property.zip}`}
+        back={{ href: "/manager/properties", label: "All properties" }}
+      />
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-medium">Details</h2>
-        <div className="max-w-xl">
-          <PropertyForm
-            action={updateProperty.bind(null, property.id)}
-            submitLabel="Save changes"
-            defaults={{
-              name: property.name,
-              address: property.address,
-              city: property.city,
-              state: property.state,
-              zip: property.zip,
-              propertyType: property.propertyType,
-            }}
-          />
-        </div>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-lg font-medium">Units ({property.units.length})</h2>
-        {property.units.length === 0 ? (
-          <p className="text-sm text-gray-600">No units yet. Add one below.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b">
-                  <th className="py-2">Unit</th>
-                  <th>Beds</th>
-                  <th>Baths</th>
-                  <th>Rent</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {property.units.map((u) => (
-                  <tr key={u.id} className="border-b">
-                    <td className="py-2">{u.unitNumber}</td>
-                    <td>{u.bedrooms}</td>
-                    <td>{Number(u.bathrooms)}</td>
-                    <td>${Number(u.monthlyRent).toLocaleString()}</td>
-                    <td>{u.status === "OCCUPIED" ? "Occupied" : "Vacant"}</td>
-                    <td>
-                      <Link
-                        href={`/manager/properties/${property.id}/units/${u.id}`}
-                        className="text-blue-600 underline"
-                      >
-                        Edit
-                      </Link>
-                    </td>
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
+        <section className="space-y-4 lg:col-span-3">
+          <h2 className="section-title">Units ({property.units.length})</h2>
+          {property.units.length === 0 ? (
+            <div className="empty py-10">No units yet. Add one below.</div>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Unit</th>
+                    <th>Beds</th>
+                    <th>Baths</th>
+                    <th>Rent</th>
+                    <th>Status</th>
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {property.units.map((u) => (
+                    <tr key={u.id}>
+                      <td className="font-medium">{u.unitNumber}</td>
+                      <td>{u.bedrooms}</td>
+                      <td>{Number(u.bathrooms)}</td>
+                      <td className="tabular-nums">${Number(u.monthlyRent).toLocaleString()}</td>
+                      <td>
+                        <StatusBadge status={u.status} />
+                      </td>
+                      <td className="text-right">
+                        <Link
+                          href={`/manager/properties/${property.id}/units/${u.id}`}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Edit
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="card space-y-4">
+            <h3 className="section-title">Add a unit</h3>
+            <UnitForm action={createUnit.bind(null, property.id)} submitLabel="Add unit" />
           </div>
-        )}
+        </section>
 
-        <div className="rounded border p-4">
-          <h3 className="mb-3 font-medium">Add a unit</h3>
-          <UnitForm
-            action={createUnit.bind(null, property.id)}
-            submitLabel="Add unit"
-          />
-        </div>
-      </section>
+        <aside className="space-y-8 lg:col-span-2">
+          <section className="card space-y-4">
+            <h2 className="section-title">Details</h2>
+            <PropertyForm
+              action={updateProperty.bind(null, property.id)}
+              submitLabel="Save changes"
+              defaults={{
+                name: property.name,
+                address: property.address,
+                city: property.city,
+                state: property.state,
+                zip: property.zip,
+                propertyType: property.propertyType,
+              }}
+            />
+          </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium text-red-600">Danger zone</h2>
-        <DeleteButton
-          action={deleteProperty.bind(null, property.id)}
-          label="Delete property"
-          confirmMessage="Delete this property and its empty units? This cannot be undone."
-        />
-      </section>
+          <section className="card-danger space-y-3">
+            <h2 className="section-title text-danger">Danger zone</h2>
+            <p className="text-sm text-muted">Deletes the property and its empty units. This cannot be undone.</p>
+            <DeleteButton
+              action={deleteProperty.bind(null, property.id)}
+              label="Delete property"
+              confirmMessage="Delete this property and its empty units? This cannot be undone."
+            />
+          </section>
+        </aside>
+      </div>
     </main>
   );
 }

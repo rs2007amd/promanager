@@ -14,6 +14,7 @@ export default async function TenantLayout({
     <>
       <Nav
         title="PropManager"
+        roleLabel="Tenant"
         userName={session.user.name}
         links={[
           { href: "/tenant", label: "Home" },

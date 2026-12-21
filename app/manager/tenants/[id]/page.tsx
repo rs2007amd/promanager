@@ -2,6 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
 import { DeleteButton } from "@/components/delete-button";
+import { ArrowRightIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { deleteTenant, resetTenantPassword, updateTenant } from "../actions";
@@ -31,70 +34,85 @@ export default async function TenantPage({
     d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
   return (
-    <main className="mx-auto max-w-3xl space-y-10 p-6">
-      <div>
-        <Link href="/manager/tenants" className="text-sm text-blue-600 underline">
-          All tenants
-        </Link>
-        <h1 className="mt-2 text-2xl font-semibold">{tenant.user.name}</h1>
+    <main className="page">
+      <PageHeader
+        title={tenant.user.name}
+        description={tenant.user.email}
+        back={{ href: "/manager/tenants", label: "All tenants" }}
+      />
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
+        <div className="space-y-8 lg:col-span-3">
+          <section className="card space-y-4">
+            <h2 className="section-title">Details</h2>
+            <TenantForm
+              action={updateTenant.bind(null, tenant.id)}
+              submitLabel="Save changes"
+              defaults={{
+                name: tenant.user.name,
+                email: tenant.user.email,
+                phone: tenant.phone ?? "",
+              }}
+            />
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="section-title">Leases</h2>
+            {tenant.leases.length === 0 ? (
+              <div className="empty py-10">No leases yet.</div>
+            ) : (
+              <ul className="space-y-2">
+                {tenant.leases.map((l) => (
+                  <li key={l.id}>
+                    <Link
+                      href={`/manager/leases/${l.id}`}
+                      className="card group flex items-center justify-between gap-4 p-4 transition hover:border-brand/40 sm:p-4"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium group-hover:text-brand">
+                            {l.unit.property.name}, {l.unit.unitNumber}
+                          </span>
+                          <StatusBadge status={l.status} />
+                        </div>
+                        <p className="text-sm text-muted">
+                          {fmt(l.startDate)} – {fmt(l.endDate)}
+                        </p>
+                      </div>
+                      <ArrowRightIcon className="size-4 shrink-0 text-muted group-hover:text-brand" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <aside className="space-y-8 lg:col-span-2">
+          <section className="card space-y-3">
+            <h2 className="section-title">Login</h2>
+            <p className="text-sm text-muted">
+              Tenants can&rsquo;t change their own password yet. Reset it here and
+              share the new temporary password.
+            </p>
+            <ActionButton
+              action={resetTenantPassword.bind(null, tenant.id)}
+              label="Reset password"
+              confirmMessage="Reset this tenant's password? Their current password will stop working."
+            />
+          </section>
+
+          <section className="card-danger space-y-3">
+            <h2 className="section-title text-danger">Danger zone</h2>
+            <p className="text-sm text-muted">Deletes the tenant and their login. This cannot be undone.</p>
+            <DeleteButton
+              action={deleteTenant.bind(null, tenant.id)}
+              label="Delete tenant"
+              confirmMessage="Delete this tenant and their login? This cannot be undone."
+            />
+          </section>
+        </aside>
       </div>
-
-      <section className="max-w-xl space-y-4">
-        <h2 className="text-lg font-medium">Details</h2>
-        <TenantForm
-          action={updateTenant.bind(null, tenant.id)}
-          submitLabel="Save changes"
-          defaults={{
-            name: tenant.user.name,
-            email: tenant.user.email,
-            phone: tenant.phone ?? "",
-          }}
-        />
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Leases</h2>
-        {tenant.leases.length === 0 ? (
-          <p className="text-sm text-gray-600">No leases yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {tenant.leases.map((l) => (
-              <li key={l.id} className="rounded border p-3 text-sm">
-                <Link
-                  href={`/manager/leases/${l.id}`}
-                  className="text-blue-600 underline"
-                >
-                  {l.unit.property.name}, {l.unit.unitNumber}
-                </Link>{" "}
-                ({l.status === "ACTIVE" ? "Active" : l.status === "ENDED" ? "Ended" : "Pending"}),{" "}
-                {fmt(l.startDate)} to {fmt(l.endDate)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Login</h2>
-        <p className="text-sm text-gray-600">
-          Tenants can&rsquo;t change their own password yet. Reset it here and
-          share the new temporary password.
-        </p>
-        <ActionButton
-          action={resetTenantPassword.bind(null, tenant.id)}
-          label="Reset password"
-          confirmMessage="Reset this tenant's password? Their current password will stop working."
-        />
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium text-red-600">Danger zone</h2>
-        <DeleteButton
-          action={deleteTenant.bind(null, tenant.id)}
-          label="Delete tenant"
-          confirmMessage="Delete this tenant and their login? This cannot be undone."
-        />
-      </section>
     </main>
   );
 }

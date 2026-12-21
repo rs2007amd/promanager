@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { ArrowRightIcon, CheckIcon, CreditCardIcon, HomeIcon, WrenchIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { prisma } from "@/lib/prisma";
 
 export default async function TenantHome() {
@@ -18,65 +21,137 @@ export default async function TenantHome() {
     },
   });
 
+  const firstName = session.user.name?.split(" ")[0] ?? "there";
+
   if (!lease) {
     return (
-      <main className="mx-auto max-w-3xl p-6">
-        <h1 className="text-2xl font-semibold">Welcome</h1>
-        <p className="mt-3 text-gray-600">
-          You don&rsquo;t have an active lease yet. Contact your property
-          manager.
-        </p>
+      <main className="page-narrow">
+        <PageHeader title={`Welcome, ${firstName}`} />
+        <div className="empty">
+          <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-brand">
+            <HomeIcon className="size-5" />
+          </span>
+          <p className="font-medium text-foreground">No active lease yet</p>
+          <p>Contact your property manager to get set up.</p>
+        </div>
       </main>
     );
   }
 
   const nextDue = lease.payments[0];
+  const overdue = nextDue ? nextDue.dueDate < new Date() : false;
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-6">
-      <h1 className="text-2xl font-semibold">
-        Welcome, {session.user.name ?? "tenant"}
-      </h1>
+    <main className="page-narrow">
+      <PageHeader title={`Welcome, ${firstName}`} description="Here's everything about your home in one place." />
 
-      <section className="rounded border p-4">
-        <h2 className="mb-2 font-medium">Your lease</h2>
-        <p>
-          {lease.unit.property.name}, Unit {lease.unit.unitNumber}
-        </p>
-        <p className="text-sm text-gray-600">
-          {lease.unit.property.address}, {lease.unit.property.city},{" "}
-          {lease.unit.property.state} {lease.unit.property.zip}
-        </p>
-        <p className="mt-2 text-sm">
-          Rent ${Number(lease.rentAmount).toLocaleString()} per month, due on
-          day {lease.dueDay}. Lease runs {fmt(lease.startDate)} to{" "}
-          {fmt(lease.endDate)}.
-        </p>
-      </section>
-
-      <section className="rounded border p-4">
-        <h2 className="mb-2 font-medium">Rent</h2>
-        {nextDue ? (
-          <p>
-            ${Number(nextDue.amount).toLocaleString()} due {fmt(nextDue.dueDate)}
-            .{" "}
-            <Link href="/tenant/payments" className="text-blue-600 underline">
-              Pay now
+      {/* Rent hero */}
+      {nextDue ? (
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 p-6 text-white shadow-lg shadow-indigo-500/20 sm:p-8">
+          <div aria-hidden="true" className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-white/15 blur-2xl" />
+          <div className="relative flex flex-wrap items-end justify-between gap-6">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-white/80">{overdue ? "Overdue since" : "Next payment due"} {fmt(nextDue.dueDate)}</p>
+              <p className="text-4xl font-semibold tracking-tight tabular-nums">
+                ${Number(nextDue.amount).toLocaleString()}
+              </p>
+              {lease.payments.length > 1 && (
+                <p className="text-sm text-white/80">+ {lease.payments.length - 1} more unpaid</p>
+              )}
+            </div>
+            <Link
+              href="/tenant/payments"
+              className="btn bg-white text-indigo-700 shadow-sm hover:bg-white/90"
+            >
+              <CreditCardIcon /> Pay now
             </Link>
-          </p>
-        ) : (
-          <p className="text-gray-600">You&rsquo;re all paid up.</p>
-        )}
-      </section>
+          </div>
+        </section>
+      ) : (
+        <section className="card flex items-center gap-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-success-soft text-success">
+            <CheckIcon className="size-5" />
+          </span>
+          <div>
+            <p className="font-semibold">You&rsquo;re all paid up</p>
+            <p className="text-sm text-muted">Nothing due right now. Thanks!</p>
+          </div>
+        </section>
+      )}
 
-      <section className="rounded border p-4">
-        <h2 className="mb-2 font-medium">Need a repair?</h2>
-        <Link href="/tenant/maintenance" className="text-blue-600 underline">
-          Submit a maintenance request
-        </Link>
-      </section>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <section className="card space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="section-title">Your lease</h2>
+            <StatusBadge status={lease.status} />
+          </div>
+          <div>
+            <p className="font-medium">
+              {lease.unit.property.name}, Unit {lease.unit.unitNumber}
+            </p>
+            <p className="text-sm text-muted">
+              {lease.unit.property.address}, {lease.unit.property.city}, {lease.unit.property.state}{" "}
+              {lease.unit.property.zip}
+            </p>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 border-t border-line pt-4 text-sm">
+            <div>
+              <dt className="text-xs text-muted">Monthly rent</dt>
+              <dd className="font-medium tabular-nums">${Number(lease.rentAmount).toLocaleString()}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Due on</dt>
+              <dd className="font-medium">Day {lease.dueDay}</dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-xs text-muted">Term</dt>
+              <dd className="font-medium">
+                {fmt(lease.startDate)} – {fmt(lease.endDate)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <div className="grid gap-4">
+          <QuickLink
+            href="/tenant/payments"
+            icon={<CreditCardIcon className="size-5" />}
+            title="Payments"
+            text="See your rent history and pay online"
+          />
+          <QuickLink
+            href="/tenant/maintenance"
+            icon={<WrenchIcon className="size-5" />}
+            title="Need a repair?"
+            text="Submit a maintenance request"
+          />
+        </div>
+      </div>
     </main>
+  );
+}
+
+function QuickLink({
+  href,
+  icon,
+  title,
+  text,
+}: {
+  href: string;
+  icon: React.ReactNode;
+  title: string;
+  text: string;
+}) {
+  return (
+    <Link href={href} className="card group flex items-center gap-4 transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold group-hover:text-brand">{title}</p>
+        <p className="text-sm text-muted">{text}</p>
+      </div>
+      <ArrowRightIcon className="size-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-brand" />
+    </Link>
   );
 }

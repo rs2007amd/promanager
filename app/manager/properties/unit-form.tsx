@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { FormField } from "@/components/form-field";
+import { FormMessage, SubmitButton } from "@/components/form-status";
 import type { FormState } from "@/lib/form-state";
 
 export function UnitForm({
@@ -18,21 +19,17 @@ export function UnitForm({
   const errors = (name: string) => state.fieldErrors?.[name];
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-5">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <FormField label="Unit number" name="unitNumber" defaultValue={value("unitNumber")} errors={errors("unitNumber")} />
+        <FormField label="Unit number" name="unitNumber" placeholder="1A" defaultValue={value("unitNumber")} errors={errors("unitNumber")} />
         <FormField label="Bedrooms" name="bedrooms" type="number" step="1" defaultValue={value("bedrooms")} errors={errors("bedrooms")} />
         <FormField label="Bathrooms" name="bathrooms" type="number" step="0.5" defaultValue={value("bathrooms")} errors={errors("bathrooms")} />
         <FormField label="Monthly rent ($)" name="monthlyRent" type="number" step="0.01" defaultValue={value("monthlyRent")} errors={errors("monthlyRent")} />
       </div>
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
-      {state.ok && <p className="text-sm text-green-600">Unit added.</p>}
-      <button
-        disabled={pending}
-        className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
-      >
-        {pending ? "Saving..." : submitLabel}
-      </button>
+      <FormMessage error={state.error} success={state.ok ? (defaults ? "Saved." : "Unit added.") : undefined} />
+      <div className="flex justify-end">
+        <SubmitButton pending={pending} label={submitLabel} />
+      </div>
     </form>
   );
 }

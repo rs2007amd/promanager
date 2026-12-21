@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { ImageIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { prisma } from "@/lib/prisma";
 import { RequestForm } from "./request-form";
 
@@ -13,31 +16,40 @@ export default async function TenantMaintenance() {
   });
 
   return (
-    <main className="mx-auto max-w-xl space-y-8 p-6">
-      <section className="space-y-4">
-        <h1 className="text-2xl font-semibold">Maintenance request</h1>
+    <main className="page-narrow">
+      <PageHeader title="Maintenance" description="Tell us what needs fixing and track progress." />
+
+      <section className="card space-y-4">
+        <h2 className="section-title">New request</h2>
         <RequestForm />
       </section>
 
-      <section>
-        <h2 className="mb-3 text-lg font-medium">Your requests</h2>
+      <section className="space-y-4">
+        <h2 className="section-title">Your requests</h2>
         {requests.length === 0 ? (
-          <p className="text-sm text-gray-600">No requests yet.</p>
+          <div className="empty py-10">No requests yet.</div>
         ) : (
           <ul className="space-y-3">
             {requests.map((r) => (
-              <li key={r.id} className="rounded border p-3">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-medium">{r.title}</span>
-                  <span className="text-xs">{r.status.replace("_", " ")}</span>
+              <li key={r.id} className="card space-y-2 p-4 sm:p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-medium">{r.title}</p>
+                    <p className="text-xs text-muted">
+                      {r.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })}
+                    </p>
+                  </div>
+                  <StatusBadge status={r.status} />
                 </div>
-                <p className="mt-1 text-sm text-gray-600">{r.description}</p>
+                <p className="text-sm text-muted">{r.description}</p>
                 {r.photoUrl && (
                   <a
                     href={r.photoUrl}
-                    className="mt-1 inline-block text-sm text-blue-600 underline"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="link inline-flex items-center gap-1.5 text-sm"
                   >
-                    View photo
+                    <ImageIcon className="size-3.5" /> View photo
                   </a>
                 )}
               </li>
