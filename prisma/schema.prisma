@@ -50,6 +50,21 @@ model User {
   role         Role     @default(TENANT)
   createdAt    DateTime @default(now())
   tenant       Tenant?
+  loginTokens  LoginToken[]
+}
+
+// One-time sign-in links sent by email. Only a SHA-256 hash of the token is
+// stored, so reading the database is not enough to sign in.
+model LoginToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model Property {

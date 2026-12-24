@@ -1,93 +1,61 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
-import { EyeIcon, EyeOffIcon, LockIcon, MailIcon } from "@/components/icons";
+import { useActionState, useState } from "react";
+import { ArrowLeftIcon, EyeIcon, EyeOffIcon, LockIcon, MailIcon } from "@/components/icons";
 import { FormMessage, SubmitButton } from "@/components/form-status";
-import { authenticate } from "./actions";
+import { authenticate, requestLoginLink } from "./actions";
 
 type DevAccount = { label: string; email: string; password: string };
+type Mode = "password" | "link";
 
 export function LoginForm({
   devAccounts = [],
   callbackUrl,
+  emailLinkEnabled = false,
 }: {
   devAccounts?: DevAccount[];
+  // Off in production until EMAIL_FROM is set; then only passwords are offered
+  emailLinkEnabled?: boolean;
   // Where to go after signing in; checked again on the server
   callbackUrl?: string;
 }) {
-  const [error, action, pending] = useActionState(authenticate, undefined);
-  const [showPassword, setShowPassword] = useState(false);
-  const emailRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<Mode>("password");
+  // Shared by both modes, so switching keeps what was typed
+  const [email, setEmail] = useState("");
+
+  const [password, setPassword] = useState("");
 
   const fill = (account: DevAccount) => {
-    if (emailRef.current) emailRef.current.value = account.email;
-    if (passwordRef.current) passwordRef.current.value = account.password;
+    setMode("password");
+    setEmail(account.email);
+    setPassword(account.password);
   };
 
   return (
     <div className="space-y-6">
-      <form action={action} className="space-y-5">
-        {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
-        <div className="space-y-1.5">
-          <label htmlFor="email" className="label">
-            Email
-          </label>
-          <div className="relative">
-            <MailIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
-            <input
-              ref={emailRef}
-              id="email"
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              autoFocus
-              placeholder="you@example.com"
-              aria-invalid={error ? true : undefined}
-              className="input py-3 pl-10"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="password" className="label">
+      {emailLinkEnabled && (
+        <div role="tablist" aria-label="Sign-in method" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-muted p-1">
+          <ModeTab active={mode === "password"} onClick={() => setMode("password")} icon={<LockIcon />}>
             Password
-          </label>
-          <div className="relative">
-            <LockIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
-            <input
-              ref={passwordRef}
-              id="password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              required
-              autoComplete="current-password"
-              placeholder="••••••••"
-              aria-invalid={error ? true : undefined}
-              className="input py-3 pr-11 pl-10"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-              className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-lg text-muted transition hover:bg-surface-muted hover:text-foreground"
-            >
-              {showPassword ? <EyeOffIcon /> : <EyeIcon />}
-            </button>
-          </div>
+          </ModeTab>
+          <ModeTab active={mode === "link"} onClick={() => setMode("link")} icon={<MailIcon />}>
+            Email link
+          </ModeTab>
         </div>
+      )}
 
-        <FormMessage error={error} />
-
-        <SubmitButton
-          pending={pending}
-          label="Sign in"
-          pendingLabel="Signing in..."
-          className="btn btn-primary w-full py-3"
+      {mode === "password" || !emailLinkEnabled ? (
+        <PasswordForm
+          email={email}
+          setEmail={setEmail}
+          callbackUrl={callbackUrl}
+          password={password}
+          setPassword={setPassword}
+          onUseLink={emailLinkEnabled ? () => setMode("link") : undefined}
         />
-      </form>
+      ) : (
+        <LinkForm email={email} setEmail={setEmail} callbackUrl={callbackUrl} />
+      )}
 
       {devAccounts.length > 0 && (
         <div className="space-y-3 rounded-2xl border border-dashed border-line bg-surface p-4">
@@ -114,5 +82,212 @@ export function LoginForm({
         </div>
       )}
     </div>
+  );
+}
+
+function ModeTab({
+  active,
+  onClick,
+  icon,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
+        active ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground"
+      }`}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+function EmailField({
+  email,
+  setEmail,
+  invalid,
+}: {
+  email: string;
+  setEmail: (v: string) => void;
+  invalid: boolean;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor="email" className="label">
+        Email
+      </label>
+      <div className="relative">
+        <MailIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
+        <input
+          id="email"
+          name="email"
+          type="email"
+          required
+          autoComplete="email"
+          autoFocus
+          placeholder="you@gmail.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          aria-invalid={invalid ? true : undefined}
+          className="input py-3 pl-10"
+        />
+      </div>
+    </div>
+  );
+}
+
+function PasswordForm({
+  email,
+  setEmail,
+  callbackUrl,
+  password,
+  setPassword,
+  onUseLink,
+}: {
+  email: string;
+  setEmail: (v: string) => void;
+  callbackUrl?: string;
+  password: string;
+  setPassword: (v: string) => void;
+  onUseLink?: () => void;
+}) {
+  const [error, action, pending] = useActionState(authenticate, undefined);
+  const [showPassword, setShowPassword] = useState(false);
+
+  return (
+    <form action={action} className="space-y-5">
+      {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
+      <EmailField email={email} setEmail={setEmail} invalid={!!error} />
+
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <label htmlFor="password" className="label">
+            Password
+          </label>
+          {onUseLink && (
+            <button
+              type="button"
+              onClick={onUseLink}
+              className="cursor-pointer text-xs font-medium text-brand hover:underline"
+            >
+              Forgot it? Email me a link
+            </button>
+          )}
+        </div>
+        <div className="relative">
+          <LockIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
+          <input
+            id="password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            required
+            autoComplete="current-password"
+            placeholder="••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            aria-invalid={error ? true : undefined}
+            className="input py-3 pr-11 pl-10"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-pressed={showPassword}
+            className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-lg text-muted transition hover:bg-surface-muted hover:text-foreground"
+          >
+            {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+          </button>
+        </div>
+      </div>
+
+      <FormMessage error={error} />
+
+      <SubmitButton
+        pending={pending}
+        label="Sign in"
+        pendingLabel="Signing in..."
+        className="btn btn-primary w-full py-3"
+      />
+    </form>
+  );
+}
+
+function LinkForm({
+  email,
+  setEmail,
+  callbackUrl,
+}: {
+  email: string;
+  setEmail: (v: string) => void;
+  callbackUrl?: string;
+}) {
+  const [state, action, pending] = useActionState(requestLoginLink, undefined);
+  const [editing, setEditing] = useState(false);
+
+  if (state?.sentTo && !editing) {
+    return (
+      <div className="space-y-5">
+        <div className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-center">
+          <span className="mx-auto grid size-12 place-items-center rounded-full bg-brand-soft text-brand">
+            <MailIcon className="size-5" />
+          </span>
+          <div className="space-y-1">
+            <p className="font-semibold">Check your inbox</p>
+            <p className="text-sm text-muted">
+              If <span className="font-medium break-all text-foreground">{state.sentTo}</span> has a PropManager
+              account, a sign-in link is on its way. It expires in 15 minutes.
+            </p>
+          </div>
+          <p className="text-xs text-muted">Not there? Check your spam or promotions folder.</p>
+        </div>
+        <form action={action}>
+          <input type="hidden" name="email" value={state.sentTo} />
+          {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setEditing(true)} className="btn btn-secondary">
+              <ArrowLeftIcon />
+              Change email
+            </button>
+            <SubmitButton pending={pending} label="Resend link" pendingLabel="Sending..." className="btn btn-secondary" />
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      action={(fd) => {
+        setEditing(false);
+        action(fd);
+      }}
+      className="space-y-5"
+    >
+      {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
+      <EmailField email={email} setEmail={setEmail} invalid={!!state?.error} />
+      <p className="text-sm text-muted">
+        We&apos;ll email you a one-time link to sign in, no password needed. Works with Gmail, Yahoo, Outlook,
+        iCloud or any other address.
+      </p>
+
+      <FormMessage error={state?.error} />
+
+      <SubmitButton
+        pending={pending}
+        label="Email me a sign-in link"
+        pendingLabel="Sending..."
+        className="btn btn-primary w-full py-3"
+      />
+    </form>
   );
 }
