@@ -60,7 +60,7 @@ Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
 | `AUTH_URL` | Base URL of the app |
 | `NEXT_PUBLIC_APP_URL` | Public base URL, used for Stripe redirects and emailed sign-in links |
 | `RESEND_API_KEY` | Resend key for reminder and sign-in emails. Without it, emails are only logged (in development the sign-in link is printed to the server console) |
-| `EMAIL_FROM` | Sender, e.g. `PropManager <no-reply@your-domain.com>`. Use an address on a domain verified in Resend, or emails only reach your own Resend account |
+| `EMAIL_FROM` | Sender, e.g. `PropManager <no-reply@your-domain.com>`. Use an address on a domain verified in Resend, or emails only reach your own Resend account. In production the "Email link" sign-in option only appears once this is set |
 | `STRIPE_SECRET_KEY` | Stripe secret key (test or live) |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token for photo uploads |

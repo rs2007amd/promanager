@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CheckIcon, LogoIcon } from "@/components/icons";
+import { isLoginLinkEnabled } from "@/lib/login-link";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = {
@@ -84,6 +85,7 @@ export default async function LoginPage({
 
           <LoginForm
             devAccounts={devAccounts}
+            emailLinkEnabled={isLoginLinkEnabled()}
             callbackUrl={typeof callbackUrl === "string" ? callbackUrl : undefined}
           />
 

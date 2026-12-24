@@ -11,8 +11,11 @@ type Mode = "password" | "link";
 export function LoginForm({
   devAccounts = [],
   callbackUrl,
+  emailLinkEnabled = false,
 }: {
   devAccounts?: DevAccount[];
+  // Off in production until EMAIL_FROM is set; then only passwords are offered
+  emailLinkEnabled?: boolean;
   // Where to go after signing in; checked again on the server
   callbackUrl?: string;
 }) {
@@ -30,23 +33,25 @@ export function LoginForm({
 
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Sign-in method" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-muted p-1">
-        <ModeTab active={mode === "password"} onClick={() => setMode("password")} icon={<LockIcon />}>
-          Password
-        </ModeTab>
-        <ModeTab active={mode === "link"} onClick={() => setMode("link")} icon={<MailIcon />}>
-          Email link
-        </ModeTab>
-      </div>
+      {emailLinkEnabled && (
+        <div role="tablist" aria-label="Sign-in method" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-muted p-1">
+          <ModeTab active={mode === "password"} onClick={() => setMode("password")} icon={<LockIcon />}>
+            Password
+          </ModeTab>
+          <ModeTab active={mode === "link"} onClick={() => setMode("link")} icon={<MailIcon />}>
+            Email link
+          </ModeTab>
+        </div>
+      )}
 
-      {mode === "password" ? (
+      {mode === "password" || !emailLinkEnabled ? (
         <PasswordForm
           email={email}
           setEmail={setEmail}
           callbackUrl={callbackUrl}
           password={password}
           setPassword={setPassword}
-          onUseLink={() => setMode("link")}
+          onUseLink={emailLinkEnabled ? () => setMode("link") : undefined}
         />
       ) : (
         <LinkForm email={email} setEmail={setEmail} callbackUrl={callbackUrl} />
@@ -154,7 +159,7 @@ function PasswordForm({
   callbackUrl?: string;
   password: string;
   setPassword: (v: string) => void;
-  onUseLink: () => void;
+  onUseLink?: () => void;
 }) {
   const [error, action, pending] = useActionState(authenticate, undefined);
   const [showPassword, setShowPassword] = useState(false);
@@ -169,13 +174,15 @@ function PasswordForm({
           <label htmlFor="password" className="label">
             Password
           </label>
-          <button
-            type="button"
-            onClick={onUseLink}
-            className="cursor-pointer text-xs font-medium text-brand hover:underline"
-          >
-            Forgot it? Email me a link
-          </button>
+          {onUseLink && (
+            <button
+              type="button"
+              onClick={onUseLink}
+              className="cursor-pointer text-xs font-medium text-brand hover:underline"
+            >
+              Forgot it? Email me a link
+            </button>
+          )}
         </div>
         <div className="relative">
           <LockIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />

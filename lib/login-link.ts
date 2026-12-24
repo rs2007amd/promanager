@@ -6,6 +6,12 @@ import { escapeHtml } from "./reminder-email";
 export const LOGIN_LINK_TTL_MINUTES = 15;
 export const LOGIN_LINK_MAX_PER_WINDOW = 3;
 
+// Emailed sign-in links are offered only once a sender address is set up.
+// Development always offers them; the link is printed to the server console.
+export function isLoginLinkEnabled(): boolean {
+  return process.env.NODE_ENV !== "production" || !!process.env.EMAIL_FROM?.trim();
+}
+
 // 32 random bytes: the token goes in the email link, and only its hash is
 // stored in the database.
 export function generateLoginToken(): { token: string; tokenHash: string } {

@@ -13,6 +13,7 @@ import {
   buildLoginLinkUrl,
   generateLoginToken,
   hashLoginToken,
+  isLoginLinkEnabled,
   isWellFormedLoginToken,
 } from "@/lib/login-link";
 import { pathForRole, safeRedirectPath } from "@/lib/safe-redirect";
@@ -59,6 +60,8 @@ export async function requestLoginLink(
   _prev: LoginLinkState | undefined,
   formData: FormData
 ): Promise<LoginLinkState> {
+  // The page hides the option too; this stops direct calls to the action
+  if (!isLoginLinkEnabled()) return { error: "Email sign-in links aren't available. Sign in with your password." };
   const parsed = emailSchema.safeParse(formData.get("email") ?? "");
   if (!parsed.success) return { error: "Enter a valid email address." };
   const email = parsed.data;

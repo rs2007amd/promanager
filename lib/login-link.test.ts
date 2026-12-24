@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildLoginLinkEmail,
   buildLoginLinkUrl,
   generateLoginToken,
   hashLoginToken,
+  isLoginLinkEnabled,
   isWellFormedLoginToken,
 } from "./login-link";
 
@@ -56,5 +57,25 @@ describe("buildLoginLinkEmail", () => {
     expect(email.html).toContain("&lt;b&gt;Pat&lt;/b&gt;");
     expect(email.html).toContain("token=a&amp;b=c");
     expect(email.text).toContain("15 minutes");
+  });
+});
+
+describe("isLoginLinkEnabled", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is always on in development, so it can be tested locally", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("EMAIL_FROM", "");
+    expect(isLoginLinkEnabled()).toBe(true);
+  });
+
+  it("is off in production until EMAIL_FROM is set", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("EMAIL_FROM", "");
+    expect(isLoginLinkEnabled()).toBe(false);
+    vi.stubEnv("EMAIL_FROM", "   ");
+    expect(isLoginLinkEnabled()).toBe(false);
+    vi.stubEnv("EMAIL_FROM", "PropManager <no-reply@example.com>");
+    expect(isLoginLinkEnabled()).toBe(true);
   });
 });
