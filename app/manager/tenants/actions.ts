@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireManager } from "@/lib/authz";
+import { replacePassword } from "@/lib/change-password";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
 import { generateTempPassword } from "@/lib/passwords";
@@ -127,13 +128,10 @@ export async function resetTenantPassword(
   if (!tenant) return { error: "Tenant not found." };
 
   const tempPassword = generateTempPassword();
-  await prisma.user.update({
-    where: { id: tenant.userId },
-    data: { passwordHash: await bcrypt.hash(tempPassword, 12) },
-  });
+  await replacePassword(tenant.userId, tempPassword);
 
   return {
-    message: `New temporary password: ${tempPassword}  Copy it now and share it with the tenant. It is shown only once.`,
+    message: `New temporary password: ${tempPassword}  Copy it now and share it with the tenant. It is shown only once. They were signed out on every device.`,
   };
 }
 

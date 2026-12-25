@@ -4,16 +4,17 @@ import { useActionState, useState } from "react";
 import { ArrowLeftIcon, EyeIcon, EyeOffIcon, LockIcon, MailIcon } from "@/components/icons";
 import { FormMessage, SubmitButton } from "@/components/form-status";
 import { useTurnstile } from "@/components/turnstile";
-import { authenticate, requestLoginLink } from "./actions";
+import { authenticate, requestLoginLink, requestPasswordReset } from "./actions";
 
 type DevAccount = { label: string; email: string; password: string };
-type Mode = "password" | "link";
+type Mode = "password" | "link" | "reset";
 
 export function LoginForm({
   devAccounts = [],
   callbackUrl,
   emailLinkEnabled = false,
   turnstileSiteKey,
+  notice,
 }: {
   devAccounts?: DevAccount[];
   // Off in production until EMAIL_FROM is set; then only passwords are offered
@@ -22,6 +23,7 @@ export function LoginForm({
   turnstileSiteKey?: string;
   // Where to go after signing in; checked again on the server
   callbackUrl?: string;
+  notice?: string;
 }) {
   const [mode, setMode] = useState<Mode>("password");
   // Shared by both modes, so switching keeps what was typed
@@ -37,7 +39,8 @@ export function LoginForm({
 
   return (
     <div className="space-y-6">
-      {emailLinkEnabled && (
+      {mode === "password" && <FormMessage success={notice} />}
+      {emailLinkEnabled && mode !== "reset" && (
         <div role="tablist" aria-label="Sign-in method" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-muted p-1">
           <ModeTab active={mode === "password"} onClick={() => setMode("password")} icon={<LockIcon />}>
             Password
@@ -56,15 +59,28 @@ export function LoginForm({
           password={password}
           setPassword={setPassword}
           turnstileSiteKey={turnstileSiteKey}
-          onUseLink={emailLinkEnabled ? () => setMode("link") : undefined}
+          onForgot={emailLinkEnabled ? () => setMode("reset") : undefined}
         />
       ) : (
         <LinkForm
+          key={mode}
+          reset={mode === "reset"}
           email={email}
           setEmail={setEmail}
           callbackUrl={callbackUrl}
           turnstileSiteKey={turnstileSiteKey}
         />
+      )}
+
+      {mode === "reset" && (
+        <button
+          type="button"
+          onClick={() => setMode("password")}
+          className="flex cursor-pointer items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground"
+        >
+          <ArrowLeftIcon className="size-3.5" />
+          Back to sign in
+        </button>
       )}
 
       {devAccounts.length > 0 && (
@@ -163,7 +179,7 @@ function PasswordForm({
   password,
   setPassword,
   turnstileSiteKey,
-  onUseLink,
+  onForgot,
 }: {
   email: string;
   setEmail: (v: string) => void;
@@ -171,7 +187,7 @@ function PasswordForm({
   password: string;
   setPassword: (v: string) => void;
   turnstileSiteKey?: string;
-  onUseLink?: () => void;
+  onForgot?: () => void;
 }) {
   const [error, action, pending] = useActionState(authenticate, undefined);
   const botCheck = useTurnstile(turnstileSiteKey, pending);
@@ -187,13 +203,13 @@ function PasswordForm({
           <label htmlFor="password" className="label">
             Password
           </label>
-          {onUseLink && (
+          {onForgot && (
             <button
               type="button"
-              onClick={onUseLink}
+              onClick={onForgot}
               className="cursor-pointer text-xs font-medium text-brand hover:underline"
             >
-              Forgot it? Email me a link
+              Forgot password?
             </button>
           )}
         </div>
@@ -237,18 +253,21 @@ function PasswordForm({
   );
 }
 
+// Asks for an emailed link: to sign in, or to choose a new password
 function LinkForm({
+  reset,
   email,
   setEmail,
   callbackUrl,
   turnstileSiteKey,
 }: {
+  reset: boolean;
   email: string;
   setEmail: (v: string) => void;
   callbackUrl?: string;
   turnstileSiteKey?: string;
 }) {
-  const [state, action, pending] = useActionState(requestLoginLink, undefined);
+  const [state, action, pending] = useActionState(reset ? requestPasswordReset : requestLoginLink, undefined);
   const [editing, setEditing] = useState(false);
 
   if (state?.sentTo && !editing) {
@@ -262,7 +281,7 @@ function LinkForm({
             <p className="font-semibold">Check your inbox</p>
             <p className="text-sm text-muted">
               If <span className="font-medium break-all text-foreground">{state.sentTo}</span> has a PropManager
-              account, a sign-in link is on its way. It expires in 15 minutes.
+              account, {reset ? "a link to choose a new password" : "a sign-in link"} is on its way. It expires in 15 minutes.
             </p>
           </div>
           <p className="text-xs text-muted">Not there? Check your spam or promotions folder.</p>
@@ -281,6 +300,7 @@ function LinkForm({
 
   return (
     <RequestLinkForm
+      reset={reset}
       action={(fd) => {
         setEditing(false);
         action(fd);
@@ -297,6 +317,7 @@ function LinkForm({
 
 // These two are separate components so each gets its own bot check widget
 function RequestLinkForm({
+  reset,
   action,
   pending,
   email,
@@ -305,6 +326,7 @@ function RequestLinkForm({
   callbackUrl,
   turnstileSiteKey,
 }: {
+  reset: boolean;
   action: (formData: FormData) => void;
   pending: boolean;
   email: string;
@@ -320,8 +342,9 @@ function RequestLinkForm({
       {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
       <EmailField email={email} setEmail={setEmail} invalid={!!error} />
       <p className="text-sm text-muted">
-        We&apos;ll email you a one-time link to sign in, no password needed. Works with Gmail, Yahoo, Outlook,
-        iCloud or any other address.
+        {reset
+          ? "Forgot your password? We'll email you a one-time link to choose a new one."
+          : "We'll email you a one-time link to sign in, no password needed. Works with Gmail, Yahoo, Outlook, iCloud or any other address."}
       </p>
 
       {botCheck.widget}
@@ -330,7 +353,7 @@ function RequestLinkForm({
       <SubmitButton
         pending={pending}
         disabled={!botCheck.ready}
-        label="Email me a sign-in link"
+        label={reset ? "Email me a reset link" : "Email me a sign-in link"}
         pendingLabel="Sending..."
         className="btn btn-primary w-full py-3"
       />

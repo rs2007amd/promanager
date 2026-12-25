@@ -17,9 +17,9 @@ const features = [
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+  searchParams: Promise<{ callbackUrl?: string | string[]; reset?: string | string[] }>;
 }) {
-  const { callbackUrl } = await searchParams;
+  const { callbackUrl, reset } = await searchParams;
   const isDev = process.env.NODE_ENV !== "production";
   // Seed-script accounts, offered as one-click fill-ins during development only
   const devAccounts = isDev
@@ -89,6 +89,7 @@ export default async function LoginPage({
             devAccounts={devAccounts}
             emailLinkEnabled={isLoginLinkEnabled()}
             turnstileSiteKey={turnstileSiteKey()}
+            notice={reset === "done" ? "Password changed. Sign in with your new one." : undefined}
             callbackUrl={typeof callbackUrl === "string" ? callbackUrl : undefined}
           />
 

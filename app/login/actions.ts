@@ -8,21 +8,25 @@ import { z } from "zod";
 import { signIn } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isDisabled } from "@/lib/accounts";
+import { resetPassword } from "@/lib/change-password";
 import { clientIp } from "@/lib/client-ip";
 import { sendEmail } from "@/lib/email";
+import type { FormState } from "@/lib/form-state";
 import {
   LOGIN_LINK_IP_LIMIT,
   LOGIN_LINK_LIMIT,
   LOGIN_LINK_TTL_MINUTES,
   buildLoginLinkEmail,
   buildLoginLinkUrl,
+  buildResetEmail,
   generateLoginToken,
   hashLoginToken,
   isLoginLinkEnabled,
   isWellFormedLoginToken,
+  type LinkKind,
 } from "@/lib/login-link";
-import { PASSWORD_LIMIT } from "@/lib/password-login";
-import { refundAttempt, takeAttempt } from "@/lib/rate-limit";
+import { PASSWORD_LIMIT, passwordSubject } from "@/lib/password-login";
+import { clearAttempts, refundAttempt, takeAttempt } from "@/lib/rate-limit";
 import { pathAfterFirstStep, safeRedirectPath } from "@/lib/safe-redirect";
 import { TURNSTILE_FIELD, passesTurnstile } from "@/lib/turnstile";
 
@@ -69,21 +73,26 @@ export async function authenticate(
 
 export type LoginLinkState = { error?: string; sentTo?: string };
 
-// Emails a one-time sign-in link. The reply is the same whether or not the
+export async function requestLoginLink(_prev: LoginLinkState | undefined, formData: FormData) {
+  return requestLink("sign-in", formData);
+}
+
+export async function requestPasswordReset(_prev: LoginLinkState | undefined, formData: FormData) {
+  return requestLink("reset", formData);
+}
+
+// Emails a one-time link. The reply is the same whether or not the
 // address has an account, so the form can't be used to find out who does.
-export async function requestLoginLink(
-  _prev: LoginLinkState | undefined,
-  formData: FormData
-): Promise<LoginLinkState> {
+async function requestLink(kind: LinkKind, formData: FormData): Promise<LoginLinkState> {
   // The page hides the option too; this stops direct calls to the action
-  if (!isLoginLinkEnabled()) return { error: "Email sign-in links aren't available. Sign in with your password." };
+  if (!isLoginLinkEnabled()) return { error: "Emailed links aren't available. Sign in with your password." };
   const parsed = emailSchema.safeParse(formData.get("email") ?? "");
   if (!parsed.success) return { error: "Enter a valid email address." };
   const email = parsed.data;
 
   const ip = clientIp(await headers());
   const tooMany: LoginLinkState = {
-    error: `Too many sign-in links requested. Use the latest email, or try again in ${LOGIN_LINK_TTL_MINUTES} minutes.`,
+    error: `Too many links requested. Use the latest email, or try again in ${LOGIN_LINK_TTL_MINUTES} minutes.`,
   };
   if (ip && !(await takeAttempt(LOGIN_LINK_IP_LIMIT, ip))) return tooMany;
   if (!(await passesTurnstile(formData.get(TURNSTILE_FIELD)))) return { error: BOT_CHECK_FAILED };
@@ -93,11 +102,11 @@ export async function requestLoginLink(
   // Runs once the reply is sent, so neither its speed nor a failed email
   // shows whether the account exists.
   const callbackUrl = safeRedirectPath(formData.get("callbackUrl"));
-  after(() => sendLoginLink(email, callbackUrl));
+  after(() => sendLink(kind, email, callbackUrl));
   return { sentTo: email };
 }
 
-async function sendLoginLink(email: string, callbackUrl: string | undefined) {
+async function sendLink(kind: LinkKind, email: string, callbackUrl: string | undefined) {
   const user = await prisma.user.findUnique({
     where: { email },
     select: { id: true, name: true },
@@ -105,7 +114,7 @@ async function sendLoginLink(email: string, callbackUrl: string | undefined) {
   if (!user || (await isDisabled(user.id))) return;
 
   const now = new Date();
-  const { token, tokenHash } = generateLoginToken();
+  const { token, tokenHash } = generateLoginToken(kind);
   await prisma.$transaction([
     // Tidy up links that expired
     prisma.loginToken.deleteMany({
@@ -125,16 +134,17 @@ async function sendLoginLink(email: string, callbackUrl: string | undefined) {
     }),
   ]);
 
-  const url = buildLoginLinkUrl(token, callbackUrl);
+  const url = buildLoginLinkUrl(token, callbackUrl, kind);
   if (process.env.NODE_ENV !== "production") {
     // Lets you test locally without a mail account
-    console.log(`[dev] sign-in link for ${email}: ${url}`);
+    console.log(`[dev] ${kind} link for ${email}: ${url}`);
   }
 
+  const message = (kind === "reset" ? buildResetEmail : buildLoginLinkEmail)({ name: user.name, url });
   try {
-    await sendEmail({ to: email, ...buildLoginLinkEmail({ name: user.name, url }) });
+    await sendEmail({ to: email, ...message });
   } catch (error) {
-    console.error("Sign-in link email failed", error);
+    console.error("Link email failed", error);
     await prisma.loginToken.deleteMany({ where: { tokenHash } });
     await refundAttempt(LOGIN_LINK_LIMIT, email);
   }
@@ -167,4 +177,23 @@ export async function completeLoginLink(
   }
 
   redirect(pathAfterFirstStep(safeRedirectPath(formData.get("callbackUrl")), row.user.role));
+}
+
+// Sets the new password. They sign in with it afterwards, so managers and
+// admins still go through two-step login.
+export async function completePasswordReset(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await resetPassword({
+    token: formData.get("token"),
+    next: String(formData.get("next") ?? ""),
+    confirm: String(formData.get("confirm") ?? ""),
+  });
+  if (!result.ok) {
+    const { problem } = result;
+    if (problem?.field) return { fieldErrors: { [problem.field]: [problem.error] } };
+    return { error: "This link has expired or was already used. Request a new one from the sign-in page." };
+  }
+
+  // Wrong guesses from before shouldn't keep them out now
+  await clearAttempts(PASSWORD_LIMIT, passwordSubject(result.email, clientIp(await headers())));
+  redirect("/login?reset=done");
 }
