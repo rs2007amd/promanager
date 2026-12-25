@@ -3,7 +3,7 @@
 import { put } from "@vercel/blob";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { RequestStatus } from "@prisma/client";
+import { RequestStatus } from "@/lib/generated/prisma/enums";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { requireManager } from "@/lib/authz";

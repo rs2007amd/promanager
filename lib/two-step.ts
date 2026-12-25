@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
 import { clearAttempts, takeAttempt, type Limit } from "./rate-limit";
 import { base32, matchTotpStep } from "./totp";

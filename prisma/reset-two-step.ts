@@ -1,9 +1,8 @@
 // Turns off two-step login for a manager who lost both their phone and their
 // recovery codes. They set it up again at the next sign-in.
 //   npm run two-step:reset -- manager@example.com
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import "./env";
+import { prisma } from "../lib/prisma";
 
 async function main() {
   const email = process.argv[2]?.trim().toLowerCase();

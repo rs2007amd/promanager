@@ -1,7 +1,7 @@
-import { PrismaClient, PaymentStatus } from "@prisma/client";
+import "./env";
+import { PaymentStatus } from "../lib/generated/prisma/enums";
+import { prisma } from "../lib/prisma";
 import bcrypt from "bcryptjs";
-
-const prisma = new PrismaClient();
 
 // First day of the month, offset by N months (UTC)
 function monthStart(offset = 0) {

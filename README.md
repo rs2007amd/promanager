@@ -19,7 +19,7 @@ Stripe, Vercel Blob, Vitest, Playwright, GitHub Actions.
 
 ## Getting started
 
-Prerequisites: Node.js 20+, a PostgreSQL database, a Stripe account (test
+Prerequisites: Node.js 24+ (CI and Vercel use 26), a PostgreSQL database, a Stripe account (test
 mode), and the Stripe CLI for local webhooks.
 
 ```bash
@@ -27,6 +27,7 @@ git clone https://github.com/YOUR-USERNAME/YOUR-REPO.git
 cd YOUR-REPO
 npm install
 cp .env.example .env     # then fill in the values
+npx prisma generate      # also after changing prisma/schema.prisma
 npx prisma migrate dev
 npx prisma db seed
 npm run dev
@@ -58,7 +59,7 @@ Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL` | PostgreSQL connection string. The app should use the pooled one, migrations the direct one |
 | `AUTH_SECRET` | Session signing secret (`npx auth secret`). Also protects two-step login: after changing it, every manager needs `two-step:reset` |
 | `AUTH_URL` | Base URL of the app |
 | `NEXT_PUBLIC_APP_URL` | Public base URL, used for Stripe redirects and emailed sign-in links |
