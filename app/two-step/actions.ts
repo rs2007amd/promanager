@@ -3,6 +3,7 @@
 import { AuthError, CredentialsSignin } from "next-auth";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
+import { prisma } from "@/lib/prisma";
 import { pathForRole, safeRedirectPath } from "@/lib/safe-redirect";
 import { TWO_STEP_LIMIT, finishSetup } from "@/lib/two-step";
 
@@ -10,7 +11,7 @@ export type SetupState = { error?: string; recoveryCodes?: string[] };
 
 export async function setUpTwoStep(_prev: SetupState, formData: FormData): Promise<SetupState> {
   const session = await auth();
-  if (session?.user.role !== "MANAGER_PENDING") redirect("/login");
+  if (session?.user.role !== "TWO_STEP_PENDING") redirect("/login");
 
   const result = await finishSetup(session.user.id, formData.get("setup"), formData.get("code"));
   if (result.ok) return { recoveryCodes: result.recoveryCodes };
@@ -20,10 +21,10 @@ export async function setUpTwoStep(_prev: SetupState, formData: FormData): Promi
   return { error: "This setup page is out of date. Reload it to continue." };
 }
 
-// Second step of a manager's sign-in
+// Second step of an admin's or manager's sign-in
 export async function verifyTwoStep(_prev: string | undefined, formData: FormData): Promise<string | undefined> {
   const session = await auth();
-  if (session?.user.role !== "MANAGER_PENDING") redirect("/login");
+  if (session?.user.role !== "TWO_STEP_PENDING") redirect("/login");
 
   try {
     await signIn("two-step", { code: formData.get("code") ?? "", redirect: false });
@@ -37,5 +38,6 @@ export async function verifyTwoStep(_prev: string | undefined, formData: FormDat
     throw error;
   }
 
-  redirect(pathForRole(safeRedirectPath(formData.get("callbackUrl")), "MANAGER"));
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true } });
+  redirect(pathForRole(safeRedirectPath(formData.get("callbackUrl")), user?.role));
 }

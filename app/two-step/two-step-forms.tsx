@@ -100,7 +100,7 @@ export function SetupForm({ initial, callbackUrl }: { initial: SetupInfo; callba
   return (
     <div className="space-y-6">
       <Heading title="Set up two-step login">
-        Manager accounts need a code from your phone as well. Scan this with an authenticator app such as Google
+        Admin and manager accounts need a code from your phone as well. Scan this with an authenticator app such as Google
         Authenticator, Microsoft Authenticator or 1Password.
       </Heading>
       <div className="space-y-3 text-center">

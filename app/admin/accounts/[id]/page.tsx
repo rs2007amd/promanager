@@ -1,0 +1,103 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
+import { requireAdmin } from "@/lib/authz";
+import { prisma } from "@/lib/prisma";
+import { roleLabels } from "@/lib/roles";
+import { formatDateTime, formatLastActive } from "../../format";
+import { HistoryList } from "../../history-list";
+import { changeAccount } from "../actions";
+import { ChangeAccountForm } from "../change-account-form";
+
+export const metadata: Metadata = { title: "Account" };
+
+export default async function AccountPage({ params }: { params: Promise<{ id: string }> }) {
+  const session = await requireAdmin();
+  const { id } = await params;
+
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      createdAt: true,
+      accountState: true,
+      events: { orderBy: { createdAt: "desc" }, take: 20 },
+      // Only whether there is one; admins don't see lease details
+      tenant: { select: { leases: { where: { status: { in: ["ACTIVE", "PENDING"] } }, select: { id: true }, take: 1 } } },
+    },
+  });
+  if (!user) notFound();
+
+  const disabledAt = user.accountState?.disabledAt;
+  const hasLease = !!user.tenant?.leases.length;
+
+  return (
+    <main className="page">
+      <PageHeader
+        title={user.name}
+        description={user.email}
+        back={{ href: "/admin", label: "All accounts" }}
+        badge={<StatusBadge status={disabledAt ? "DISABLED" : "ACTIVE"} />}
+      />
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
+        <div className="space-y-8 lg:col-span-3">
+          <section className="card">
+            <dl className="grid gap-4 text-sm sm:grid-cols-2">
+              <Detail label="Role">{roleLabels[user.role]}</Detail>
+              <Detail label="Last active">{formatLastActive(user.accountState?.lastActiveAt)}</Detail>
+              <Detail label="Created">{formatDateTime(user.createdAt)}</Detail>
+              {disabledAt && <Detail label="Disabled">{formatDateTime(disabledAt)}</Detail>}
+              {user.tenant && <Detail label="Active or upcoming lease">{hasLease ? "Yes" : "No"}</Detail>}
+            </dl>
+          </section>
+          <section className="space-y-4">
+            <h2 className="section-title">History</h2>
+            <HistoryList events={user.events} />
+          </section>
+        </div>
+
+        <aside className="lg:col-span-2">
+          {user.id === session.user.id ? (
+            <section className="card text-sm text-muted">
+              This is your own account. Only another admin can disable it.
+            </section>
+          ) : (
+            <section className={`${disabledAt ? "card" : "card-danger"} space-y-4`}>
+              <h2 className="section-title">{disabledAt ? "Enable account" : "Disable account"}</h2>
+              <p className="text-sm text-muted">
+                {disabledAt
+                  ? "They can sign in again with the same password."
+                  : "They are signed out at once and can't sign in. Nothing is deleted, and you can enable the account again."}
+              </p>
+              {!disabledAt && hasLease && (
+                <p className="alert alert-info">
+                  This tenant has a lease. They won&apos;t be able to pay rent online or ask for repairs here, and rent
+                  charges and reminder emails continue.
+                </p>
+              )}
+              <ChangeAccountForm
+                key={String(!!disabledAt)}
+                action={changeAccount.bind(null, user.id, !disabledAt)}
+                disabled={!!disabledAt}
+              />
+            </section>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="font-medium">{children}</dd>
+    </div>
+  );
+}

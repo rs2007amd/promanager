@@ -7,7 +7,8 @@ their lease, pay rent online, and submit maintenance requests with photos.
 ## Features
 
 - Manager dashboard: occupancy, vacant units, and overdue rent
-- Role-based access (manager and tenant) with per-record permission checks
+- Admin area: see every account, when it was last used, and disable or enable it
+- Role-based access (admin, manager and tenant) with per-record permission checks
 - Online rent payments through Stripe Checkout
 - Automatic monthly rent charges (scheduled job)
 - Maintenance requests with photo uploads and status tracking
@@ -39,10 +40,11 @@ Open http://localhost:3000.
 
 | Role | Email | Password |
 |---|---|---|
+| Admin | admin@example.com | ChangeMe123! |
 | Manager | manager@example.com | ChangeMe123! |
 | Tenant | avery@example.com | ChangeMe123! |
 
-The manager account asks you to set up two-step login the first time you sign
+The admin and manager accounts ask you to set up two-step login the first time you sign
 in; any authenticator app works. Seeding again clears it.
 
 The seed script wipes existing data and refuses to run in production.
@@ -60,7 +62,7 @@ Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string. The app should use the pooled one, migrations the direct one |
-| `AUTH_SECRET` | Session signing secret (`npx auth secret`). Also protects two-step login: after changing it, every manager needs `two-step:reset` |
+| `AUTH_SECRET` | Session signing secret (`npx auth secret`). Also protects two-step login: after changing it, every admin and manager needs `two-step:reset` |
 | `AUTH_URL` | Base URL of the app |
 | `NEXT_PUBLIC_APP_URL` | Public base URL, used for Stripe redirects and emailed sign-in links |
 | `RESEND_API_KEY` | Resend key for reminder and sign-in emails. Without it, emails are only logged (in development the sign-in link is printed to the server console) |
@@ -83,7 +85,8 @@ Never commit `.env`. Only `.env.example` (with empty values) belongs in Git.
 | `npm run typecheck` | Type-check with TypeScript |
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:e2e` | End-to-end tests (Playwright) |
-| `npm run two-step:reset -- EMAIL` | Turn off two-step login for a manager who lost their phone and recovery codes. Uses `DATABASE_URL`, so point that at the right database |
+| `npm run admin:create -- EMAIL "NAME"` | Create an admin account and print its password once. Uses `DATABASE_URL`, so point that at the right database |
+| `npm run two-step:reset -- EMAIL` | Turn off two-step login for an admin or manager who lost their phone and recovery codes. Uses `DATABASE_URL`, so point that at the right database |
 | `npx prisma studio` | Browse the database |
 
 ## How rent payments work
@@ -105,9 +108,11 @@ Never commit `.env`. Only `.env.example` (with empty values) belongs in Git.
   every 15 minutes. The limits and the Turnstile check run on the server, so
   skipping the form doesn't skip them.
 - Sign-in replies are the same whether or not an email has an account.
-- Managers need a second step: a code from an authenticator app, or a one-time
-  recovery code. Until then their session has the role `MANAGER_PENDING`, which
-  every manager check refuses.
+- Admins and managers need a second step: a code from an authenticator app, or a one-time
+  recovery code. Until then their session has the role `TWO_STEP_PENDING`,
+  which every admin and manager check refuses.
+- Account status is checked on every request, so disabling an account ends its
+  sessions at once. Admins see accounts only, not properties, leases or payments.
 - Payment amounts always come from the database, never from the client.
 - Card details never touch this server (Stripe-hosted checkout).
 

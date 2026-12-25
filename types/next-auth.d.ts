@@ -1,15 +1,14 @@
 import { DefaultSession } from "next-auth";
+import type { Role, SessionRole } from "@/lib/roles";
 
 declare module "next-auth" {
   interface User {
-    role: "MANAGER" | "TENANT";
-    // Set only by the second step of a manager's sign-in
+    role: Role;
+    // Set only by the second step of an admin's or manager's sign-in
     twoStep?: boolean;
   }
   interface Session {
-    // MANAGER_PENDING: a manager who hasn't finished two-step login. It is a
-    // role of its own so that every check for "MANAGER" refuses it.
-    user: { id: string; role: "MANAGER" | "TENANT" | "MANAGER_PENDING" } & Omit<
+    user: { id: string; role: SessionRole } & Omit<
       NonNullable<DefaultSession["user"]>,
       "id" | "role" | "twoStep"
     >;

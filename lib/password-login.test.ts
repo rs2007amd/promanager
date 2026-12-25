@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
   refundAttempt: vi.fn(),
   clearAttempts: vi.fn(),
   passesTurnstile: vi.fn(),
+  isDisabled: vi.fn(),
 }));
+vi.mock("./accounts", () => ({ isDisabled: mocks.isDisabled }));
 vi.mock("./prisma", () => ({ prisma: { user: { findUnique: mocks.findUnique } } }));
 vi.mock("./rate-limit", () => ({
   takeAttempt: mocks.takeAttempt,
@@ -33,6 +35,7 @@ beforeEach(() => {
   mocks.findUnique.mockReset().mockResolvedValue(user);
   mocks.takeAttempt.mockReset().mockResolvedValue(true);
   mocks.passesTurnstile.mockReset().mockResolvedValue(true);
+  mocks.isDisabled.mockReset().mockResolvedValue(false);
   mocks.refundAttempt.mockReset();
   mocks.clearAttempts.mockReset();
 });
@@ -58,6 +61,13 @@ describe("checkPasswordLogin", () => {
     const compare = vi.spyOn(bcrypt, "compare");
     expect(await login()).toEqual({ ok: false, reason: "invalid" });
     expect(bcrypt.getRounds(compare.mock.calls[0][1] as string)).toBe(12);
+  });
+
+  it("says an account is disabled only after the right password", async () => {
+    mocks.isDisabled.mockResolvedValue(true);
+    expect(await login()).toEqual({ ok: false, reason: "disabled" });
+    expect(await login({ password: "wrong" })).toEqual({ ok: false, reason: "invalid" });
+    expect(mocks.clearAttempts).not.toHaveBeenCalled();
   });
 
   it("refuses even the right password once either limit is reached", async () => {

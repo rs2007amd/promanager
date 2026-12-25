@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run --passWithNoTests",
+    "admin:create": "tsx prisma/create-admin.ts",
     "two-step:reset": "tsx prisma/reset-two-step.ts",
     "test:e2e": "playwright test --pass-with-no-tests"
   },

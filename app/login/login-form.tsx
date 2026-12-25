@@ -88,7 +88,7 @@ export function LoginForm({
               </button>
             ))}
           </div>
-          <p className="text-xs text-muted">Click to fill in. Password for both: ChangeMe123!</p>
+          <p className="text-xs text-muted">Click to fill in. Password for all: ChangeMe123!</p>
         </div>
       )}
     </div>

@@ -21,10 +21,15 @@ async function main() {
   await prisma.tenant.deleteMany();
   await prisma.unit.deleteMany();
   await prisma.property.deleteMany();
+  await prisma.accountEvent.deleteMany();
   await prisma.user.deleteMany();
 
   // Dev-only password. Never reuse it anywhere real.
   const passwordHash = await bcrypt.hash("ChangeMe123!", 12);
+
+  await prisma.user.create({
+    data: { name: "Alex Admin", email: "admin@example.com", passwordHash, role: "ADMIN" },
+  });
 
   await prisma.user.create({
     data: {

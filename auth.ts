@@ -1,15 +1,17 @@
 import NextAuth, { CredentialsSignin, type NextAuthResult, type Session } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { prisma } from "@/lib/prisma";
+import { isDisabled, sessionStillValid } from "@/lib/accounts";
 import { clientIp } from "@/lib/client-ip";
 import { hashLoginToken, isWellFormedLoginToken } from "@/lib/login-link";
 import { checkPasswordLogin } from "@/lib/password-login";
+import { needsTwoStep, type Role } from "@/lib/roles";
 import { TURNSTILE_FIELD } from "@/lib/turnstile";
 import { TWO_STEP_MINUTES, checkTwoStepCode } from "@/lib/two-step";
 
-// Turned away before the password was checked; `code` says why
+// Turned away for a reason other than a wrong password; `code` says which
 class LoginBlocked extends CredentialsSignin {
-  constructor(public code: "rate_limited" | "bot_check") {
+  constructor(public code: "rate_limited" | "bot_check" | "disabled") {
     super();
   }
 }
@@ -56,10 +58,11 @@ export const { handlers, auth, signIn, signOut }: NextAuthResult = NextAuth({
           where: { tokenHash },
           select: { user: { select: { id: true, name: true, email: true, role: true } } },
         });
-        return row?.user ?? null;
+        if (!row || (await isDisabled(row.user.id))) return null;
+        return row.user;
       },
     }),
-    // Second step for managers. Who is signing in comes from the session the
+    // Second step for admins and managers. Who is signing in comes from the session the
     // first step made, never from the request.
     Credentials({
       id: "two-step",
@@ -67,7 +70,7 @@ export const { handlers, auth, signIn, signOut }: NextAuthResult = NextAuth({
       credentials: { code: {} },
       async authorize(credentials) {
         const session = await auth();
-        if (session?.user.role !== "MANAGER_PENDING") return null;
+        if (session?.user.role !== "TWO_STEP_PENDING") return null;
         const { id } = session.user;
 
         const result = await checkTwoStepCode(id, credentials?.code);
@@ -78,12 +81,12 @@ export const { handlers, auth, signIn, signOut }: NextAuthResult = NextAuth({
           where: { id },
           select: { id: true, name: true, email: true, role: true },
         });
-        return user?.role === "MANAGER" ? { ...user, twoStep: true } : null;
+        return user && needsTwoStep(user.role) ? { ...user, twoStep: true } : null;
       },
     }),
   ],
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
         token.role = user.role;
@@ -92,17 +95,21 @@ export const { handlers, auth, signIn, signOut }: NextAuthResult = NextAuth({
       }
       // The first step alone is only good for a few minutes. This also signs
       // out managers whose session is from before two-step login existed.
-      if (token.role === "MANAGER" && token.twoStep !== true) {
+      if (needsTwoStep(token.role) && token.twoStep !== true) {
         const age = Date.now() - Number(token.signedInAt ?? 0);
         if (age > TWO_STEP_MINUTES * 60_000) return null;
       }
+      // Checked on every request, so disabling an account ends its sessions
+      // at once. If the database can't answer, this throws and access is refused.
+      const signedIn = !needsTwoStep(token.role) || token.twoStep === true;
+      if (!(await sessionStillValid(String(token.id), token.role, { signedIn }))) return null;
       return token;
     },
     session({ session, token }) {
       session.user.id = token.id as string;
-      const role = token.role as "MANAGER" | "TENANT";
+      const role = token.role as Role;
       const { user }: Session = session;
-      user.role = role === "MANAGER" && token.twoStep !== true ? "MANAGER_PENDING" : role;
+      user.role = needsTwoStep(role) && token.twoStep !== true ? "TWO_STEP_PENDING" : role;
       return session;
     },
   },

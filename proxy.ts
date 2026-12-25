@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
+import { homeFor } from "@/lib/roles";
 
 export const proxy = auth((req) => {
   const session = req.auth;
@@ -12,21 +13,19 @@ export const proxy = auth((req) => {
     return NextResponse.redirect(login);
   }
 
-  if (session.user.role === "MANAGER_PENDING") {
+  if (session.user.role === "TWO_STEP_PENDING") {
     const twoStep = new URL("/two-step", req.nextUrl);
     twoStep.searchParams.set("callbackUrl", path + req.nextUrl.search);
     return NextResponse.redirect(twoStep);
   }
 
-  if (path.startsWith("/manager") && session.user.role !== "MANAGER") {
-    return NextResponse.redirect(new URL("/tenant", req.nextUrl));
-  }
-
-  if (path.startsWith("/tenant") && session.user.role !== "TENANT") {
-    return NextResponse.redirect(new URL("/manager", req.nextUrl));
+  // Each role only has its own area
+  const home = homeFor(session.user.role);
+  if (path !== home && !path.startsWith(`${home}/`)) {
+    return NextResponse.redirect(new URL(home, req.nextUrl));
   }
 });
 
 export const config = {
-  matcher: ["/manager/:path*", "/tenant/:path*"],
+  matcher: ["/admin/:path*", "/manager/:path*", "/tenant/:path*"],
 };

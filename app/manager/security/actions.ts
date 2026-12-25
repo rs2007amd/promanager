@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { signOut } from "@/auth";
-import { requireManager } from "@/lib/authz";
+import { requireTwoStepUser } from "@/lib/authz";
 import { TWO_STEP_LIMIT, checkTwoStepCode, removeTwoStep, replaceRecoveryCodes } from "@/lib/two-step";
 
 export type SecurityState = { error?: string; recoveryCodes?: string[] };
@@ -17,16 +17,17 @@ async function confirmCode(userId: string, formData: FormData): Promise<string |
 }
 
 export async function makeRecoveryCodes(_prev: SecurityState, formData: FormData): Promise<SecurityState> {
-  const { user } = await requireManager();
+  const { user } = await requireTwoStepUser();
   const error = await confirmCode(user.id, formData);
   if (error) return { error };
   const recoveryCodes = await replaceRecoveryCodes(user.id);
   revalidatePath("/manager/security");
+  revalidatePath("/admin/security");
   return { recoveryCodes };
 }
 
 export async function changePhone(_prev: SecurityState, formData: FormData): Promise<SecurityState> {
-  const { user } = await requireManager();
+  const { user } = await requireTwoStepUser();
   const error = await confirmCode(user.id, formData);
   if (error) return { error };
   await removeTwoStep(user.id);
