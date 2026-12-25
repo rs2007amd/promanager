@@ -1,24 +1,35 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { clientIp } from "@/lib/client-ip";
 import { hashLoginToken, isWellFormedLoginToken } from "@/lib/login-link";
+import { checkPasswordLogin } from "@/lib/password-login";
+import { TURNSTILE_FIELD } from "@/lib/turnstile";
+
+// Turned away before the password was checked; `code` says why
+class LoginBlocked extends CredentialsSignin {
+  constructor(public code: "rate_limited" | "bot_check") {
+    super();
+  }
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
   providers: [
     Credentials({
-      async authorize(credentials) {
-        // Emails are stored lowercase; accept "Pat@Gmail.com" too
-        const email = String(credentials?.email ?? "").trim().toLowerCase();
-        const password = String(credentials?.password ?? "");
-        const user = await prisma.user.findUnique({ where: { email } });
-        if (!user) return null;
-        const ok = await bcrypt.compare(password, user.passwordHash);
-        return ok
-          ? { id: user.id, name: user.name, email: user.email, role: user.role }
-          : null;
+      // Sign-in requests can also be sent straight to /api/auth, without our
+      // form, so the bot check and attempt limits have to live here.
+      async authorize(credentials, request) {
+        const result = await checkPasswordLogin({
+          email: String(credentials?.email ?? ""),
+          password: String(credentials?.password ?? ""),
+          turnstileToken: credentials?.[TURNSTILE_FIELD],
+          ip: clientIp(request.headers),
+        });
+        if (result.ok) return result.user;
+        if (result.reason === "invalid") return null;
+        throw new LoginBlocked(result.reason);
       },
     }),
     // Passwordless sign-in through a one-time link emailed to the user

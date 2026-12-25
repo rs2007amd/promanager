@@ -67,6 +67,16 @@ model LoginToken {
   @@index([userId, createdAt])
 }
 
+// Counts recent sign-in attempts. The key holds a hash, not the email or
+// address itself.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
 model Property {
   id           String   @id @default(cuid())
   name         String

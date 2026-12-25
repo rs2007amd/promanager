@@ -24,19 +24,21 @@ export function FormMessage({ error, success }: { error?: string; success?: stri
 // Submit button with a spinner while the action runs
 export function SubmitButton({
   pending,
+  disabled = false,
   label,
   pendingLabel = "Saving...",
   className = "btn btn-primary",
   onClick,
 }: {
   pending: boolean;
+  disabled?: boolean;
   label: string;
   pendingLabel?: string;
   className?: string;
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
 }) {
   return (
-    <button disabled={pending} onClick={onClick} className={className}>
+    <button disabled={pending || disabled} onClick={onClick} className={className}>
       {pending && <SpinnerIcon />}
       {pending ? pendingLabel : label}
     </button>

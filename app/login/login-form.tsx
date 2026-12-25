@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { ArrowLeftIcon, EyeIcon, EyeOffIcon, LockIcon, MailIcon } from "@/components/icons";
 import { FormMessage, SubmitButton } from "@/components/form-status";
+import { useTurnstile } from "@/components/turnstile";
 import { authenticate, requestLoginLink } from "./actions";
 
 type DevAccount = { label: string; email: string; password: string };
@@ -12,10 +13,13 @@ export function LoginForm({
   devAccounts = [],
   callbackUrl,
   emailLinkEnabled = false,
+  turnstileSiteKey,
 }: {
   devAccounts?: DevAccount[];
   // Off in production until EMAIL_FROM is set; then only passwords are offered
   emailLinkEnabled?: boolean;
+  // Bot check; left out when Turnstile isn't set up
+  turnstileSiteKey?: string;
   // Where to go after signing in; checked again on the server
   callbackUrl?: string;
 }) {
@@ -51,10 +55,16 @@ export function LoginForm({
           callbackUrl={callbackUrl}
           password={password}
           setPassword={setPassword}
+          turnstileSiteKey={turnstileSiteKey}
           onUseLink={emailLinkEnabled ? () => setMode("link") : undefined}
         />
       ) : (
-        <LinkForm email={email} setEmail={setEmail} callbackUrl={callbackUrl} />
+        <LinkForm
+          email={email}
+          setEmail={setEmail}
+          callbackUrl={callbackUrl}
+          turnstileSiteKey={turnstileSiteKey}
+        />
       )}
 
       {devAccounts.length > 0 && (
@@ -152,6 +162,7 @@ function PasswordForm({
   callbackUrl,
   password,
   setPassword,
+  turnstileSiteKey,
   onUseLink,
 }: {
   email: string;
@@ -159,9 +170,11 @@ function PasswordForm({
   callbackUrl?: string;
   password: string;
   setPassword: (v: string) => void;
+  turnstileSiteKey?: string;
   onUseLink?: () => void;
 }) {
   const [error, action, pending] = useActionState(authenticate, undefined);
+  const botCheck = useTurnstile(turnstileSiteKey, pending);
   const [showPassword, setShowPassword] = useState(false);
 
   return (
@@ -210,10 +223,12 @@ function PasswordForm({
         </div>
       </div>
 
+      {botCheck.widget}
       <FormMessage error={error} />
 
       <SubmitButton
         pending={pending}
+        disabled={!botCheck.ready}
         label="Sign in"
         pendingLabel="Signing in..."
         className="btn btn-primary w-full py-3"
@@ -226,10 +241,12 @@ function LinkForm({
   email,
   setEmail,
   callbackUrl,
+  turnstileSiteKey,
 }: {
   email: string;
   setEmail: (v: string) => void;
   callbackUrl?: string;
+  turnstileSiteKey?: string;
 }) {
   const [state, action, pending] = useActionState(requestLoginLink, undefined);
   const [editing, setEditing] = useState(false);
@@ -250,44 +267,112 @@ function LinkForm({
           </div>
           <p className="text-xs text-muted">Not there? Check your spam or promotions folder.</p>
         </div>
-        <form action={action}>
-          <input type="hidden" name="email" value={state.sentTo} />
-          {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setEditing(true)} className="btn btn-secondary">
-              <ArrowLeftIcon />
-              Change email
-            </button>
-            <SubmitButton pending={pending} label="Resend link" pendingLabel="Sending..." className="btn btn-secondary" />
-          </div>
-        </form>
+        <ResendForm
+          action={action}
+          pending={pending}
+          email={state.sentTo}
+          callbackUrl={callbackUrl}
+          turnstileSiteKey={turnstileSiteKey}
+          onChangeEmail={() => setEditing(true)}
+        />
       </div>
     );
   }
 
   return (
-    <form
+    <RequestLinkForm
       action={(fd) => {
         setEditing(false);
         action(fd);
       }}
-      className="space-y-5"
-    >
+      pending={pending}
+      email={email}
+      setEmail={setEmail}
+      error={state?.error}
+      callbackUrl={callbackUrl}
+      turnstileSiteKey={turnstileSiteKey}
+    />
+  );
+}
+
+// These two are separate components so each gets its own bot check widget
+function RequestLinkForm({
+  action,
+  pending,
+  email,
+  setEmail,
+  error,
+  callbackUrl,
+  turnstileSiteKey,
+}: {
+  action: (formData: FormData) => void;
+  pending: boolean;
+  email: string;
+  setEmail: (v: string) => void;
+  error?: string;
+  callbackUrl?: string;
+  turnstileSiteKey?: string;
+}) {
+  const botCheck = useTurnstile(turnstileSiteKey, pending);
+
+  return (
+    <form action={action} className="space-y-5">
       {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
-      <EmailField email={email} setEmail={setEmail} invalid={!!state?.error} />
+      <EmailField email={email} setEmail={setEmail} invalid={!!error} />
       <p className="text-sm text-muted">
         We&apos;ll email you a one-time link to sign in, no password needed. Works with Gmail, Yahoo, Outlook,
         iCloud or any other address.
       </p>
 
-      <FormMessage error={state?.error} />
+      {botCheck.widget}
+      <FormMessage error={error} />
 
       <SubmitButton
         pending={pending}
+        disabled={!botCheck.ready}
         label="Email me a sign-in link"
         pendingLabel="Sending..."
         className="btn btn-primary w-full py-3"
       />
+    </form>
+  );
+}
+
+function ResendForm({
+  action,
+  pending,
+  email,
+  callbackUrl,
+  turnstileSiteKey,
+  onChangeEmail,
+}: {
+  action: (formData: FormData) => void;
+  pending: boolean;
+  email: string;
+  callbackUrl?: string;
+  turnstileSiteKey?: string;
+  onChangeEmail: () => void;
+}) {
+  const botCheck = useTurnstile(turnstileSiteKey, pending);
+
+  return (
+    <form action={action} className="space-y-5">
+      <input type="hidden" name="email" value={email} />
+      {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
+      {botCheck.widget}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={onChangeEmail} className="btn btn-secondary">
+          <ArrowLeftIcon />
+          Change email
+        </button>
+        <SubmitButton
+          pending={pending}
+          disabled={!botCheck.ready}
+          label="Resend link"
+          pendingLabel="Sending..."
+          className="btn btn-secondary"
+        />
+      </div>
     </form>
   );
 }
