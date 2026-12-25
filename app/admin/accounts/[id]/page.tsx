@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireAdmin } from "@/lib/authz";
+import { canBeUnused, toUsage, usageSelect } from "@/lib/disable-unused";
+import { disableDate } from "@/lib/inactivity";
 import { prisma } from "@/lib/prisma";
 import { roleLabels } from "@/lib/roles";
 import { formatDateTime, formatLastActive } from "../../format";
@@ -32,6 +34,10 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   });
   if (!user) notFound();
 
+  // Set while a warning about not using the account is in effect
+  const unused = await prisma.user.findFirst({ where: { AND: [canBeUnused, { id }] }, select: usageSelect });
+  const disablesOn = unused && disableDate(toUsage(unused));
+
   const disabledAt = user.accountState?.disabledAt;
   const hasLease = !!user.tenant?.leases.length;
 
@@ -52,6 +58,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
               <Detail label="Last active">{formatLastActive(user.accountState?.lastActiveAt)}</Detail>
               <Detail label="Created">{formatDateTime(user.createdAt)}</Detail>
               {disabledAt && <Detail label="Disabled">{formatDateTime(disabledAt)}</Detail>}
+              {disablesOn && <Detail label="Warned; will be disabled if not used by">{formatDateTime(disablesOn)}</Detail>}
               {user.tenant && <Detail label="Active or upcoming lease">{hasLease ? "Yes" : "No"}</Detail>}
             </dl>
           </section>
