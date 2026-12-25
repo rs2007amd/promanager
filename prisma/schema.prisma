@@ -56,6 +56,16 @@ model User {
   accountState      AccountState?
   events            AccountEvent[]
   inactivityWarning InactivityWarning?
+  passwordChange    PasswordChange?
+}
+
+// When someone last changed their password. Sessions from before then have
+// ended, except the one they changed it in, known by its sign-in time.
+model PasswordChange {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  changedAt  DateTime
+  keptSignIn DateTime
 }
 
 // The last "sign in or we'll turn your account off" email that was sent

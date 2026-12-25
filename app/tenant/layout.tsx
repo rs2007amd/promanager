@@ -20,6 +20,7 @@ export default async function TenantLayout({
           { href: "/tenant", label: "Home" },
           { href: "/tenant/payments", label: "Payments" },
           { href: "/tenant/maintenance", label: "Maintenance" },
+          { href: "/tenant/security", label: "Security" },
         ]}
       />
       {children}

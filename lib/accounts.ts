@@ -8,27 +8,40 @@ import type { Role } from "./roles";
 
 const TOUCH_EVERY_MS = 60 * 60_000;
 
-type Account = { role: Role; disabledAt: Date | null; lastActiveAt: Date | null };
+type Account = {
+  role: Role;
+  disabledAt: Date | null;
+  lastActiveAt: Date | null;
+  passwordChange: { changedAt: Date; keptSignIn: Date } | null;
+};
+
+const accountSelect = {
+  role: true,
+  accountState: { select: { disabledAt: true, lastActiveAt: true } },
+} satisfies Prisma.UserSelect;
 
 export async function getAccount(userId: string): Promise<Account | null> {
-  try {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true, accountState: { select: { disabledAt: true, lastActiveAt: true } } },
+  const where = { id: userId };
+  const user = await prisma.user
+    .findUnique({
+      where,
+      select: { ...accountSelect, passwordChange: { select: { changedAt: true, keptSignIn: true } } },
+    })
+    .catch(async (error) => {
+      // The app can go live a few minutes before the migration that adds the
+      // PasswordChange table. Nobody has changed a password yet, so carry on
+      // without it. Whether the account is disabled is still checked.
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2021") throw error;
+      const found = await prisma.user.findUnique({ where, select: accountSelect });
+      return found && { ...found, passwordChange: null };
     });
-    if (!user) return null;
-    return {
-      role: user.role,
-      disabledAt: user.accountState?.disabledAt ?? null,
-      lastActiveAt: user.accountState?.lastActiveAt ?? null,
-    };
-  } catch (error) {
-    // The app can go live a few minutes before the migration that adds the
-    // table. Nobody can have been disabled yet, so carry on without it.
-    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2021") throw error;
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    return user && { role: user.role, disabledAt: null, lastActiveAt: null };
-  }
+  if (!user) return null;
+  return {
+    role: user.role,
+    disabledAt: user.accountState?.disabledAt ?? null,
+    lastActiveAt: user.accountState?.lastActiveAt ?? null,
+    passwordChange: user.passwordChange,
+  };
 }
 
 export async function isDisabled(userId: string): Promise<boolean> {
@@ -36,14 +49,17 @@ export async function isDisabled(userId: string): Promise<boolean> {
 }
 
 // Runs for every signed-in request. False ends the session: the account was
-// disabled or deleted, or its role changed.
+// disabled or deleted, its role changed, or its password was changed in
+// another session.
 export async function sessionStillValid(
   userId: string,
   role: unknown,
-  { signedIn, now = new Date() }: { signedIn: boolean; now?: Date }
+  { signedIn, signedInAt, now = new Date() }: { signedIn: boolean; signedInAt: number; now?: Date }
 ): Promise<boolean> {
   const account = await getAccount(userId);
   if (!account || account.disabledAt || account.role !== role) return false;
+  const change = account.passwordChange;
+  if (change && signedInAt <= change.changedAt.getTime() && signedInAt !== change.keptSignIn.getTime()) return false;
   // Half a sign-in is not using the account
   if (signedIn) await noteActivity(userId, account, now);
   return true;

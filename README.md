@@ -112,6 +112,8 @@ Never commit `.env`. Only `.env.example` (with empty values) belongs in Git.
 - Admins and managers need a second step: a code from an authenticator app, or a one-time
   recovery code. Until then their session has the role `TWO_STEP_PENDING`,
   which every admin and manager check refuses.
+- Everyone can change their password on the Security page. It needs the current
+  one and ends all their other sessions.
 - Account status is checked on every request, so disabling an account ends its
   sessions at once. Admins see accounts only, not properties, leases or payments.
 - Payment amounts always come from the database, never from the client.

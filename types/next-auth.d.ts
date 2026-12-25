@@ -8,9 +8,9 @@ declare module "next-auth" {
     twoStep?: boolean;
   }
   interface Session {
-    user: { id: string; role: SessionRole } & Omit<
+    user: { id: string; role: SessionRole; signedInAt: number } & Omit<
       NonNullable<DefaultSession["user"]>,
-      "id" | "role" | "twoStep"
+      "id" | "role" | "twoStep" | "signedInAt"
     >;
   }
 }

@@ -11,6 +11,7 @@ type Props = {
   required?: boolean;
   placeholder?: string;
   hint?: string;
+  autoComplete?: string;
 };
 
 export function FormField({
@@ -24,6 +25,7 @@ export function FormField({
   required = true,
   placeholder,
   hint,
+  autoComplete,
 }: Props) {
   const id = `field-${name}`;
   const invalid = errors && errors.length > 0 ? true : undefined;
@@ -64,6 +66,7 @@ export function FormField({
           defaultValue={defaultValue}
           required={required}
           placeholder={placeholder}
+          autoComplete={autoComplete}
           aria-invalid={invalid}
           aria-describedby={describedBy}
           className="input"
