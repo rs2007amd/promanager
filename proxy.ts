@@ -12,6 +12,12 @@ export const proxy = auth((req) => {
     return NextResponse.redirect(login);
   }
 
+  if (session.user.role === "MANAGER_PENDING") {
+    const twoStep = new URL("/two-step", req.nextUrl);
+    twoStep.searchParams.set("callbackUrl", path + req.nextUrl.search);
+    return NextResponse.redirect(twoStep);
+  }
+
   if (path.startsWith("/manager") && session.user.role !== "MANAGER") {
     return NextResponse.redirect(new URL("/tenant", req.nextUrl));
   }

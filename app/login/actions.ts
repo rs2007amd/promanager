@@ -22,7 +22,7 @@ import {
 } from "@/lib/login-link";
 import { PASSWORD_LIMIT } from "@/lib/password-login";
 import { refundAttempt, takeAttempt } from "@/lib/rate-limit";
-import { pathForRole, safeRedirectPath } from "@/lib/safe-redirect";
+import { pathAfterFirstStep, safeRedirectPath } from "@/lib/safe-redirect";
 import { TURNSTILE_FIELD, passesTurnstile } from "@/lib/turnstile";
 
 const BOT_CHECK_FAILED = "We couldn't confirm you're not a bot. Please try again.";
@@ -61,7 +61,7 @@ export async function authenticate(
   // Back to the page they were trying to open, if it's on this site and
   // belongs to their role; otherwise "/" sends them to their own home.
   const user = await prisma.user.findUnique({ where: { email }, select: { role: true } });
-  redirect(pathForRole(safeRedirectPath(formData.get("callbackUrl")), user?.role));
+  redirect(pathAfterFirstStep(safeRedirectPath(formData.get("callbackUrl")), user?.role));
 }
 
 export type LoginLinkState = { error?: string; sentTo?: string };
@@ -163,5 +163,5 @@ export async function completeLoginLink(
     throw error;
   }
 
-  redirect(pathForRole(safeRedirectPath(formData.get("callbackUrl")), row.user.role));
+  redirect(pathAfterFirstStep(safeRedirectPath(formData.get("callbackUrl")), row.user.role));
 }

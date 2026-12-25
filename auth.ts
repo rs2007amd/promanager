@@ -1,10 +1,11 @@
-import NextAuth, { CredentialsSignin } from "next-auth";
+import NextAuth, { CredentialsSignin, type NextAuthResult, type Session } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { prisma } from "@/lib/prisma";
 import { clientIp } from "@/lib/client-ip";
 import { hashLoginToken, isWellFormedLoginToken } from "@/lib/login-link";
 import { checkPasswordLogin } from "@/lib/password-login";
 import { TURNSTILE_FIELD } from "@/lib/turnstile";
+import { TWO_STEP_MINUTES, checkTwoStepCode } from "@/lib/two-step";
 
 // Turned away before the password was checked; `code` says why
 class LoginBlocked extends CredentialsSignin {
@@ -13,7 +14,7 @@ class LoginBlocked extends CredentialsSignin {
   }
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth, signIn, signOut }: NextAuthResult = NextAuth({
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
   providers: [
@@ -58,18 +59,50 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return row?.user ?? null;
       },
     }),
+    // Second step for managers. Who is signing in comes from the session the
+    // first step made, never from the request.
+    Credentials({
+      id: "two-step",
+      name: "Two-step code",
+      credentials: { code: {} },
+      async authorize(credentials) {
+        const session = await auth();
+        if (session?.user.role !== "MANAGER_PENDING") return null;
+        const { id } = session.user;
+
+        const result = await checkTwoStepCode(id, credentials?.code);
+        if (result === "rate_limited") throw new LoginBlocked("rate_limited");
+        if (result !== "ok") return null;
+
+        const user = await prisma.user.findUnique({
+          where: { id },
+          select: { id: true, name: true, email: true, role: true },
+        });
+        return user?.role === "MANAGER" ? { ...user, twoStep: true } : null;
+      },
+    }),
   ],
   callbacks: {
     jwt({ token, user }) {
       if (user) {
         token.id = user.id;
         token.role = user.role;
+        token.twoStep = user.twoStep === true;
+        token.signedInAt = Date.now();
+      }
+      // The first step alone is only good for a few minutes. This also signs
+      // out managers whose session is from before two-step login existed.
+      if (token.role === "MANAGER" && token.twoStep !== true) {
+        const age = Date.now() - Number(token.signedInAt ?? 0);
+        if (age > TWO_STEP_MINUTES * 60_000) return null;
       }
       return token;
     },
     session({ session, token }) {
       session.user.id = token.id as string;
-      session.user.role = token.role as "MANAGER" | "TENANT";
+      const role = token.role as "MANAGER" | "TENANT";
+      const { user }: Session = session;
+      user.role = role === "MANAGER" && token.twoStep !== true ? "MANAGER_PENDING" : role;
       return session;
     },
   },

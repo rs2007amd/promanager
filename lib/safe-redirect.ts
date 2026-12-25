@@ -28,3 +28,11 @@ export function pathForRole(path: string, role: "MANAGER" | "TENANT" | undefined
   if (inArea("/tenant") && role !== "TENANT") return "/";
   return path;
 }
+
+// Where to go after the password or emailed link. Managers still have the
+// second step ahead of them, which then sends them on to `path`.
+export function pathAfterFirstStep(path: string, role: "MANAGER" | "TENANT" | undefined): string {
+  const target = pathForRole(path, role);
+  if (role !== "MANAGER") return target;
+  return target === "/" ? "/two-step" : `/two-step?callbackUrl=${encodeURIComponent(target)}`;
+}

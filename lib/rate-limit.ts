@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { prisma } from "./prisma";
 
-export type Limit = { name: string; max: number; windowMinutes: number };
+export type Limit = {
+  name: string;
+  max: number;
+  windowMinutes: number;
+  // Refuse instead of allow when attempts can't be counted
+  failClosed?: boolean;
+};
 
 // Hashed so the table doesn't hold a readable list of emails and addresses
 function keyFor(limit: Limit, subject: string): string {
@@ -13,7 +19,8 @@ function keyFor(limit: Limit, subject: string): string {
 // starts at the first attempt and isn't extended by later ones.
 //
 // If counting itself fails (for example, the table's migration hasn't run
-// yet) the attempt is allowed: a broken counter shouldn't lock everyone out.
+// yet) the attempt is allowed, unless the limit says `failClosed`: a broken
+// counter shouldn't lock everyone out.
 export async function takeAttempt(limit: Limit, subject: string): Promise<boolean> {
   try {
     const rows = await prisma.$queryRaw<{ count: number }[]>`
@@ -36,7 +43,7 @@ export async function takeAttempt(limit: Limit, subject: string): Promise<boolea
     return rows[0].count <= limit.max;
   } catch (error) {
     console.error(`Rate limit "${limit.name}" could not be checked`, error);
-    return true;
+    return !limit.failClosed;
   }
 }
 
