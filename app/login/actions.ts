@@ -1,13 +1,17 @@
 "use server";
 
-import { AuthError } from "next-auth";
+import { AuthError, CredentialsSignin } from "next-auth";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { signIn } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { clientIp } from "@/lib/client-ip";
 import { sendEmail } from "@/lib/email";
 import {
-  LOGIN_LINK_MAX_PER_WINDOW,
+  LOGIN_LINK_IP_LIMIT,
+  LOGIN_LINK_LIMIT,
   LOGIN_LINK_TTL_MINUTES,
   buildLoginLinkEmail,
   buildLoginLinkUrl,
@@ -16,7 +20,12 @@ import {
   isLoginLinkEnabled,
   isWellFormedLoginToken,
 } from "@/lib/login-link";
+import { PASSWORD_LIMIT } from "@/lib/password-login";
+import { refundAttempt, takeAttempt } from "@/lib/rate-limit";
 import { pathForRole, safeRedirectPath } from "@/lib/safe-redirect";
+import { TURNSTILE_FIELD, passesTurnstile } from "@/lib/turnstile";
+
+const BOT_CHECK_FAILED = "We couldn't confirm you're not a bot. Please try again.";
 
 const emailSchema = z
   .string()
@@ -35,14 +44,17 @@ export async function authenticate(
     await signIn("credentials", {
       email,
       password: formData.get("password"),
+      [TURNSTILE_FIELD]: formData.get(TURNSTILE_FIELD) ?? "",
       redirect: false,
     });
   } catch (error) {
-    if (error instanceof AuthError) {
-      return error.type === "CredentialsSignin"
-        ? "Invalid email or password."
-        : "Something went wrong. Please try again.";
+    if (error instanceof CredentialsSignin) {
+      if (error.code === "rate_limited") {
+        return `Too many sign-in attempts. Please try again in ${PASSWORD_LIMIT.windowMinutes} minutes.`;
+      }
+      return error.code === "bot_check" ? BOT_CHECK_FAILED : "Invalid email or password.";
     }
+    if (error instanceof AuthError) return "Something went wrong. Please try again.";
     throw error;
   }
 
@@ -65,30 +77,36 @@ export async function requestLoginLink(
   const parsed = emailSchema.safeParse(formData.get("email") ?? "");
   if (!parsed.success) return { error: "Enter a valid email address." };
   const email = parsed.data;
-  const sent: LoginLinkState = { sentTo: email };
 
+  const ip = clientIp(await headers());
+  const tooMany: LoginLinkState = {
+    error: `Too many sign-in links requested. Use the latest email, or try again in ${LOGIN_LINK_TTL_MINUTES} minutes.`,
+  };
+  if (ip && !(await takeAttempt(LOGIN_LINK_IP_LIMIT, ip))) return tooMany;
+  if (!(await passesTurnstile(formData.get(TURNSTILE_FIELD)))) return { error: BOT_CHECK_FAILED };
+  // Counted for every address, with or without an account
+  if (!(await takeAttempt(LOGIN_LINK_LIMIT, email))) return tooMany;
+
+  // Runs once the reply is sent, so neither its speed nor a failed email
+  // shows whether the account exists.
+  const callbackUrl = safeRedirectPath(formData.get("callbackUrl"));
+  after(() => sendLoginLink(email, callbackUrl));
+  return { sentTo: email };
+}
+
+async function sendLoginLink(email: string, callbackUrl: string | undefined) {
   const user = await prisma.user.findUnique({
     where: { email },
     select: { id: true, name: true },
   });
-  if (!user) return sent;
+  if (!user) return;
 
   const now = new Date();
-  const windowStart = new Date(now.getTime() - LOGIN_LINK_TTL_MINUTES * 60_000);
-  const recent = await prisma.loginToken.count({
-    where: { userId: user.id, createdAt: { gt: windowStart } },
-  });
-  if (recent >= LOGIN_LINK_MAX_PER_WINDOW) {
-    return {
-      error: `Too many sign-in links requested. Use the latest email, or try again in ${LOGIN_LINK_TTL_MINUTES} minutes.`,
-    };
-  }
-
   const { token, tokenHash } = generateLoginToken();
   await prisma.$transaction([
-    // Tidy up rows that no longer count toward the limit above
+    // Tidy up links that expired
     prisma.loginToken.deleteMany({
-      where: { userId: user.id, createdAt: { lte: windowStart } },
+      where: { userId: user.id, expiresAt: { lte: now } },
     }),
     // Only the newest link works
     prisma.loginToken.updateMany({
@@ -104,7 +122,6 @@ export async function requestLoginLink(
     }),
   ]);
 
-  const callbackUrl = safeRedirectPath(formData.get("callbackUrl"));
   const url = buildLoginLinkUrl(token, callbackUrl);
   if (process.env.NODE_ENV !== "production") {
     // Lets you test locally without a mail account
@@ -116,10 +133,8 @@ export async function requestLoginLink(
   } catch (error) {
     console.error("Sign-in link email failed", error);
     await prisma.loginToken.deleteMany({ where: { tokenHash } });
-    return { error: "We couldn't send the email right now. Try again, or sign in with your password." };
+    await refundAttempt(LOGIN_LINK_LIMIT, email);
   }
-
-  return sent;
 }
 
 // Second step of link sign-in. The link opens a page with a button instead of

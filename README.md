@@ -65,6 +65,7 @@ Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token for photo uploads |
 | `CRON_SECRET` | Protects the scheduled jobs (rent, lease expiry, reminders). Required, at least 16 characters; without it every cron request is refused |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile keys for the bot check on sign-in. Off unless both are set. In Vercel, set them for Production only: preview URLs aren't on the widget's hostname list, so sign-in would fail there |
 
 Never commit `.env`. Only `.env.example` (with empty values) belongs in Git.
 
@@ -95,6 +96,10 @@ Never commit `.env`. Only `.env.example` (with empty values) belongs in Git.
 
 - Every Server Action and API route checks permissions itself, not just
   middleware.
+- Password sign-in allows 5 failures per email and address (30 per address)
+  every 15 minutes. The limits and the Turnstile check run on the server, so
+  skipping the form doesn't skip them.
+- Sign-in replies are the same whether or not an email has an account.
 - Payment amounts always come from the database, never from the client.
 - Card details never touch this server (Stripe-hosted checkout).
 

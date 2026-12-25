@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { Limit } from "./rate-limit";
 import { escapeHtml } from "./reminder-email";
 
 // How long an emailed sign-in link works, and how many can be requested
-// for one account inside that window.
+// inside that window for one email and from one address.
 export const LOGIN_LINK_TTL_MINUTES = 15;
-export const LOGIN_LINK_MAX_PER_WINDOW = 3;
+export const LOGIN_LINK_LIMIT: Limit = { name: "link", max: 3, windowMinutes: LOGIN_LINK_TTL_MINUTES };
+export const LOGIN_LINK_IP_LIMIT: Limit = { name: "link-ip", max: 15, windowMinutes: LOGIN_LINK_TTL_MINUTES };
 
 // Emailed sign-in links are offered only once a sender address is set up.
 // Development always offers them; the link is printed to the server console.
