@@ -99,14 +99,15 @@ export const { handlers, auth, signIn, signOut }: NextAuthResult = NextAuth({
         const age = Date.now() - Number(token.signedInAt ?? 0);
         if (age > TWO_STEP_MINUTES * 60_000) return null;
       }
-      // Checked on every request, so disabling an account ends its sessions
-      // at once. If the database can't answer, this throws and access is refused.
+      // Checked on every request, so disabling an account or changing the
+      // password ends sessions at once. If the database can't answer, this throws and access is refused.
       const signedIn = !needsTwoStep(token.role) || token.twoStep === true;
-      if (!(await sessionStillValid(String(token.id), token.role, { signedIn }))) return null;
+      if (!(await sessionStillValid(String(token.id), token.role, { signedIn, signedInAt: Number(token.signedInAt ?? 0) }))) return null;
       return token;
     },
     session({ session, token }) {
       session.user.id = token.id as string;
+      session.user.signedInAt = Number(token.signedInAt ?? 0);
       const role = token.role as Role;
       const { user }: Session = session;
       user.role = needsTwoStep(role) && token.twoStep !== true ? "TWO_STEP_PENDING" : role;

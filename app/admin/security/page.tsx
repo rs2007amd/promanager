@@ -6,5 +6,5 @@ export const metadata: Metadata = { title: "Security" };
 
 export default async function SecurityPage() {
   const { user } = await requireAdmin();
-  return <SecuritySettings userId={user.id} />;
+  return <SecuritySettings userId={user.id} email={user.email ?? ""} />;
 }

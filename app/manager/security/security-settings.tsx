@@ -1,9 +1,11 @@
+import { ChangePasswordCard } from "@/components/change-password-card";
 import { PageHeader } from "@/components/page-header";
+import { MIN_PASSWORD_LENGTH } from "@/lib/change-password";
 import { prisma } from "@/lib/prisma";
 import { ChangePhoneForm, RecoveryCodesForm } from "./security-forms";
 
 // The same for admins and managers
-export async function SecuritySettings({ userId }: { userId: string }) {
+export async function SecuritySettings({ userId, email }: { userId: string; email: string }) {
   const left = await prisma.recoveryCode.count({ where: { userId } });
 
   return (
@@ -29,6 +31,7 @@ export async function SecuritySettings({ userId }: { userId: string }) {
           </div>
           <ChangePhoneForm />
         </section>
+        <ChangePasswordCard email={email} minLength={MIN_PASSWORD_LENGTH} />
       </div>
     </main>
   );

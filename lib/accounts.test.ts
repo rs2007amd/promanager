@@ -11,16 +11,16 @@ afterEach(() => vi.restoreAllMocks());
 describe("before the migration has run", () => {
   const dbError = (code: string) => new Prisma.PrismaClientKnownRequestError("x", { code, clientVersion: "x" });
 
-  it("treats everyone as enabled while the table is missing", async () => {
+  it("still sees that an account is disabled while the password table is missing", async () => {
     vi.spyOn(prisma.user, "findUnique")
       .mockRejectedValueOnce(dbError("P2021"))
-      .mockResolvedValueOnce({ role: "TENANT" } as never);
-    expect(await getAccount("x")).toEqual({ role: "TENANT", disabledAt: null, lastActiveAt: null });
+      .mockResolvedValueOnce({ role: "TENANT", accountState: { disabledAt: new Date(0), lastActiveAt: null } } as never);
+    expect(await getAccount("x")).toEqual({ role: "TENANT", disabledAt: new Date(0), lastActiveAt: null, passwordChange: null });
   });
 
   it("does not hide any other database problem", async () => {
     vi.spyOn(prisma.user, "findUnique").mockRejectedValue(dbError("P1001"));
-    await expect(sessionStillValid("x", "TENANT", { signedIn: true })).rejects.toThrow();
+    await expect(sessionStillValid("x", "TENANT", { signedIn: true, signedInAt: 1 })).rejects.toThrow();
   });
 });
 
@@ -29,7 +29,7 @@ describe.skipIf(!process.env.CI)("accounts (database)", () => {
   const domain = `${randomUUID()}.test`;
   const add = async (role: Role) =>
     (await prisma.user.create({ data: { name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash: "x", role } })).id;
-  const valid = (id: string, role: Role, now?: Date) => sessionStillValid(id, role, { signedIn: true, now });
+  const valid = (id: string, role: Role, now?: Date) => sessionStillValid(id, role, { signedIn: true, signedInAt: 1, now });
 
   afterAll(async () => {
     await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: domain } } });
@@ -100,7 +100,7 @@ describe.skipIf(!process.env.CI)("accounts (database)", () => {
     const id = await add("TENANT");
     const last = async () => (await getAccount(id))?.lastActiveAt?.getTime();
     const start = new Date("2026-01-01T00:00:00Z");
-    await sessionStillValid(id, "TENANT", { signedIn: false, now: start });
+    await sessionStillValid(id, "TENANT", { signedIn: false, signedInAt: 1, now: start });
     expect(await last()).toBeUndefined();
     expect(await Promise.all(Array.from({ length: 5 }, () => valid(id, "TENANT", start)))).not.toContain(false);
     await valid(id, "TENANT", new Date(start.getTime() + 59 * 60_000));
