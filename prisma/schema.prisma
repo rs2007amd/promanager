@@ -44,17 +44,25 @@ enum RequestStatus {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  role         Role     @default(TENANT)
-  createdAt    DateTime @default(now())
-  tenant       Tenant?
-  loginTokens  LoginToken[]
-  twoStep      TwoStep?
-  accountState AccountState?
-  events       AccountEvent[]
+  id                String             @id @default(cuid())
+  name              String
+  email             String             @unique
+  passwordHash      String
+  role              Role               @default(TENANT)
+  createdAt         DateTime           @default(now())
+  tenant            Tenant?
+  loginTokens       LoginToken[]
+  twoStep           TwoStep?
+  accountState      AccountState?
+  events            AccountEvent[]
+  inactivityWarning InactivityWarning?
+}
+
+// The last "sign in or we'll turn your account off" email that was sent
+model InactivityWarning {
+  userId String   @id
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sentAt DateTime
 }
 
 // Whether an account may sign in, and when it was last used. A table of its
@@ -146,14 +154,14 @@ model Property {
 }
 
 model Unit {
-  id          String     @id @default(cuid())
+  id          String               @id @default(cuid())
   propertyId  String
-  property    Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  property    Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   unitNumber  String
   bedrooms    Int
-  bathrooms   Decimal    @db.Decimal(3, 1)
-  monthlyRent Decimal    @db.Decimal(10, 2)
-  status      UnitStatus @default(VACANT)
+  bathrooms   Decimal              @db.Decimal(3, 1)
+  monthlyRent Decimal              @db.Decimal(10, 2)
+  status      UnitStatus           @default(VACANT)
   leases      Lease[]
   requests    MaintenanceRequest[]
 
@@ -162,9 +170,9 @@ model Unit {
 }
 
 model Tenant {
-  id       String   @id @default(cuid())
-  userId   String   @unique
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       String               @id @default(cuid())
+  userId   String               @unique
+  user     User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   phone    String?
   leases   Lease[]
   requests MaintenanceRequest[]
@@ -193,7 +201,7 @@ model Payment {
   leaseId         String
   lease           Lease         @relation(fields: [leaseId], references: [id])
   amount          Decimal       @db.Decimal(10, 2)
-  periodMonth     DateTime      // first day of the month this charge covers
+  periodMonth     DateTime // first day of the month this charge covers
   dueDate         DateTime
   paidAt          DateTime?
   method          String?

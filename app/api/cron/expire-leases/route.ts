@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/cron-auth";
+import { disableUnused } from "@/lib/disable-unused";
 import { expireLeases } from "@/lib/expire-leases";
 import { deleteExpiredLimits } from "@/lib/rate-limit";
 
@@ -17,5 +18,13 @@ export async function GET(req: Request) {
     console.error("Expired rate limits could not be deleted", error);
   }
 
-  return NextResponse.json({ ended });
+  // After leases have ended, so a tenant's status is up to date
+  let unused = null;
+  try {
+    unused = await disableUnused();
+  } catch (error) {
+    console.error("Unused accounts could not be checked", error);
+  }
+
+  return NextResponse.json({ ended, unused });
 }

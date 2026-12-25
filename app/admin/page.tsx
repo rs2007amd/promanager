@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { Badge, StatusBadge } from "@/components/status-badge";
 import { requireAdmin } from "@/lib/authz";
 import type { Prisma } from "@/lib/generated/prisma/client";
+import { INACTIVE_DAYS, WARNING_DAYS } from "@/lib/inactivity";
 import { prisma } from "@/lib/prisma";
 import { roleLabels, type Role } from "@/lib/roles";
 import { formatLastActive } from "./format";
@@ -52,7 +53,7 @@ export default async function AccountsPage({
 
   return (
     <main className="page">
-      <PageHeader title="Accounts" description={`${total} ${total === 1 ? "account" : "accounts"}`} />
+      <PageHeader title="Accounts" description={`${total} ${total === 1 ? "account" : "accounts"}. Managers are disabled after ${INACTIVE_DAYS.MANAGER} days without use, and tenants without a lease after ${INACTIVE_DAYS.TENANT}. They get an email ${WARNING_DAYS} days before.`} />
 
       <form className="flex flex-wrap items-end gap-3" role="search">
         <div className="min-w-48 flex-1 space-y-1.5">
