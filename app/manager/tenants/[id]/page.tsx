@@ -92,13 +92,13 @@ export default async function TenantPage({
           <section className="card space-y-3">
             <h2 className="section-title">Login</h2>
             <p className="text-sm text-muted">
-              Tenants can&rsquo;t change their own password yet. Reset it here and
-              share the new temporary password.
+              Tenants can change their password themselves, or use &ldquo;Forgot password?&rdquo; when signing in. If
+              they can&rsquo;t, reset it here and share the new temporary password.
             </p>
             <ActionButton
               action={resetTenantPassword.bind(null, tenant.id)}
               label="Reset password"
-              confirmMessage="Reset this tenant's password? Their current password will stop working."
+              confirmMessage="Reset this tenant's password? Their current password will stop working and they are signed out on every device."
             />
           </section>
 

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { afterAll, describe, expect, it } from "vitest";
-import { sessionStillValid } from "./accounts";
-import { changePassword, checkNewPassword } from "./change-password";
+import { sessionStillValid, setAccountDisabled } from "./accounts";
+import { changePassword, checkNewPassword, replacePassword, resetPassword } from "./change-password";
+import { generateLoginToken, type LinkKind } from "./login-link";
 import { prisma } from "./prisma";
 
 const NEW = "a much better one";
@@ -60,6 +61,44 @@ describe.skipIf(!process.env.CI)("changePassword (database)", () => {
     expect((await change(id, 1))?.error).toContain("Too many");
     expect(await works(id, "old")).toBe(true);
     expect(await valid(id, 5)).toBe(true);
+  });
+
+  const link = async (userId: string, kind: LinkKind = "reset", minutes = 15) => {
+    const { token, tokenHash } = generateLoginToken(kind);
+    await prisma.loginToken.create({ data: { userId, tokenHash, expiresAt: new Date(Date.now() + minutes * 60_000) } });
+    return token;
+  };
+  const reset = (token: unknown, next = NEW, confirm = next) => resetPassword({ token, next, confirm });
+
+  it("a manager's reset ends every session", async () => {
+    const id = await add();
+    await replacePassword(id, NEW);
+    expect(await works(id, NEW)).toBe(true);
+    for (const at of [0, 1, Date.now() - 5000]) expect(await valid(id, at)).toBe(false);
+    expect(await valid(id, Date.now() + 1000)).toBe(true);
+  });
+
+  it("a reset link works once and ends every session", async () => {
+    const id = await add();
+    const token = await link(id);
+    expect(await reset(token, "short")).toMatchObject({ ok: false, reason: "invalid", problem: { field: "next" } });
+    const results = await Promise.all([reset(token), reset(token)]);
+    expect(results.map((r) => r.ok).sort()).toEqual([false, true]);
+    expect(await reset(token)).toEqual({ ok: false, reason: "expired" });
+    expect(await works(id, NEW)).toBe(true);
+    expect(await valid(id, Date.now() - 5000)).toBe(false);
+  });
+
+  it("refuses expired, sign-in and made-up links, and disabled accounts", async () => {
+    const id = await add();
+    const admin = (await prisma.user.create({ data: { name: "A", email: `${randomUUID()}@${domain}`, passwordHash: "x", role: "ADMIN" } })).id;
+    for (const bad of [await link(id, "reset", -1), await link(id, "sign-in"), generateLoginToken("reset").token, "x", null]) {
+      expect(await reset(bad)).toEqual({ ok: false, reason: "expired" });
+    }
+    await setAccountDisabled({ actorId: admin, userId: id, disabled: true });
+    expect(await reset(await link(id))).toEqual({ ok: false, reason: "expired" });
+    expect(await works(id, "old")).toBe(true);
+    await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: domain } } });
   });
 
   it("two changes at once: only one wins", async () => {

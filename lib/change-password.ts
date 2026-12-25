@@ -1,4 +1,6 @@
 import bcrypt from "bcryptjs";
+import type { Prisma } from "./generated/prisma/client";
+import { hashLoginToken, isWellFormedLoginToken } from "./login-link";
 import { prisma } from "./prisma";
 import { clearAttempts, takeAttempt, type Limit } from "./rate-limit";
 
@@ -11,7 +13,8 @@ const MAX_PASSWORD_BYTES = 72;
 
 export type PasswordProblem = { field?: "current" | "next" | "confirm"; error: string };
 
-export function checkNewPassword(current: string, next: string, confirm: string): PasswordProblem | null {
+// `current` is null when they don't have to know it
+export function checkNewPassword(current: string | null, next: string, confirm: string): PasswordProblem | null {
   if ([...next].length < MIN_PASSWORD_LENGTH) {
     return { field: "next", error: `Use at least ${MIN_PASSWORD_LENGTH} characters.` };
   }
@@ -19,6 +22,56 @@ export function checkNewPassword(current: string, next: string, confirm: string)
   if (next === current) return { field: "next", error: "Choose a password you aren't using now." };
   if (next !== confirm) return { field: "confirm", error: "The two passwords don't match." };
   return null;
+}
+
+// Ends this person's sessions and cancels links already emailed to them.
+// `keep` is the sign-in time of the one session that stays, if any.
+export async function endSessions(tx: Prisma.TransactionClient, userId: string, keep: number | null) {
+  // -1 is never a sign-in time
+  const change = { changedAt: new Date(), keptSignIn: new Date(keep ?? -1) };
+  await tx.passwordChange.upsert({ where: { userId }, create: { userId, ...change }, update: change });
+  await tx.loginToken.deleteMany({ where: { userId } });
+}
+
+// For a manager resetting a tenant's password. Ends all their sessions, in
+// case someone else had got in.
+export async function replacePassword(userId: string, password: string) {
+  const passwordHash = await bcrypt.hash(password, 12);
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+    await endSessions(tx, userId, null);
+  });
+}
+
+export type ResetResult = { ok: true; email: string } | { ok: false; reason: "expired" | "invalid"; problem?: PasswordProblem };
+
+// Sets a new password with an emailed link, and ends all sessions. Two-step
+// login is left as it is, so the link alone doesn't open a manager's account.
+export async function resetPassword(input: { token: unknown; next: string; confirm: string }): Promise<ResetResult> {
+  const { token, next, confirm } = input;
+  const expired: ResetResult = { ok: false, reason: "expired" };
+  if (!isWellFormedLoginToken(token)) return expired;
+  const usable = () => ({ tokenHash: hashLoginToken(token, "reset"), usedAt: null, expiresAt: { gt: new Date() } });
+  if (!(await prisma.loginToken.findFirst({ where: usable() }))) return expired;
+
+  // A typing mistake doesn't use up the link
+  const problem = checkNewPassword(null, next, confirm);
+  if (problem) return { ok: false, reason: "invalid", problem };
+
+  const passwordHash = await bcrypt.hash(next, 12);
+  return prisma.$transaction(async (tx) => {
+    // One statement, so the link can't be used twice at once
+    const claimed = await tx.loginToken.updateMany({ where: usable(), data: { usedAt: new Date() } });
+    if (claimed.count !== 1) return expired;
+    const { user } = await tx.loginToken.findUniqueOrThrow({
+      where: { tokenHash: usable().tokenHash },
+      select: { user: { select: { id: true, email: true, accountState: { select: { disabledAt: true } } } } },
+    });
+    if (user.accountState?.disabledAt) return expired;
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+    await endSessions(tx, user.id, null);
+    return { ok: true, email: user.email };
+  });
 }
 
 // Sets a new password and ends every other session of this person. The one
@@ -50,10 +103,7 @@ export async function changePassword(input: {
       data: { passwordHash },
     });
     if (count === 0) return false;
-    const change = { changedAt: new Date(), keptSignIn: new Date(signedInAt) };
-    await tx.passwordChange.upsert({ where: { userId }, create: { userId, ...change }, update: change });
-    // Sign-in links already sent stop working too
-    await tx.loginToken.deleteMany({ where: { userId } });
+    await endSessions(tx, userId, signedInAt);
     return true;
   });
   if (!changed) return { error: "Your password was just changed somewhere else. Reload the page." };

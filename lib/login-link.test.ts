@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildLoginLinkEmail,
   buildLoginLinkUrl,
+  buildResetEmail,
   generateLoginToken,
   hashLoginToken,
   isLoginLinkEnabled,
@@ -14,6 +15,14 @@ describe("login tokens", () => {
     expect(isWellFormedLoginToken(token)).toBe(true);
     expect(tokenHash).toBe(hashLoginToken(token));
     expect(tokenHash).not.toContain(token);
+  });
+
+  it("keeps sign-in and reset tokens apart", () => {
+    const { token, tokenHash } = generateLoginToken("reset");
+    expect(tokenHash).toBe(hashLoginToken(token, "reset"));
+    expect(tokenHash).not.toBe(hashLoginToken(token));
+    expect(buildLoginLinkUrl(token, undefined, "reset")).toContain("/login/reset?token=");
+    expect(buildResetEmail({ name: "<b>", url: "https://x.test" }).html).toContain("&lt;b&gt;");
   });
 
   it("never generates the same token twice", () => {

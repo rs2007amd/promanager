@@ -11,6 +11,10 @@ export const PASSWORD_LIMIT: Limit = { name: "password", max: 5, windowMinutes: 
 // Higher, because a whole office or building can share one address
 export const PASSWORD_IP_LIMIT: Limit = { name: "password-ip", max: 30, windowMinutes: 15 };
 
+export function passwordSubject(email: string, ip: string | null): string {
+  return `${email}|${ip ?? "unknown"}`;
+}
+
 // Hash of a random value nobody knows. Compared when the email has no
 // account, so the reply takes as long as it does for a real one.
 const NO_ACCOUNT_HASH = "$2b$12$OwphZ7boQFAx0gOnKjftDOqUJfyEiDCi9WUSVbAWZE7JcD24Ls5Bi";
@@ -28,7 +32,7 @@ export async function checkPasswordLogin(input: {
   const { ip, password } = input;
   // Emails are stored lowercase; accept "Pat@Gmail.com" too
   const email = input.email.trim().toLowerCase();
-  const subject = `${email}|${ip ?? "unknown"}`;
+  const subject = passwordSubject(email, ip);
 
   if (ip && !(await takeAttempt(PASSWORD_IP_LIMIT, ip))) return { ok: false, reason: "rate_limited" };
   if (!(await passesTurnstile(input.turnstileToken))) return { ok: false, reason: "bot_check" };
