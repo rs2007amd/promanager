@@ -20,6 +20,7 @@ export default async function ManagerLayout({
           { href: "/manager/tenants", label: "Tenants" },
           { href: "/manager/leases", label: "Leases" },
           { href: "/manager/maintenance", label: "Maintenance" },
+          { href: "/manager/security", label: "Security" },
         ]}
       />
       {children}

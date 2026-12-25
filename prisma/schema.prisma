@@ -51,6 +51,29 @@ model User {
   createdAt    DateTime @default(now())
   tenant       Tenant?
   loginTokens  LoginToken[]
+  twoStep      TwoStep?
+}
+
+// A manager's authenticator app. The secret is encrypted with a key made from
+// AUTH_SECRET, so reading the database is not enough to make codes.
+model TwoStep {
+  userId        String         @id
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secret        String
+  lastStep      Int // time step of the last code used, so no code works twice
+  createdAt     DateTime       @default(now())
+  recoveryCodes RecoveryCode[]
+}
+
+// One-time codes for a lost phone. Only a keyed hash is stored, and a used
+// code is deleted.
+model RecoveryCode {
+  id       String  @id @default(cuid())
+  userId   String
+  twoStep  TwoStep @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  codeHash String
+
+  @@unique([userId, codeHash])
 }
 
 // One-time sign-in links sent by email. Only a SHA-256 hash of the token is

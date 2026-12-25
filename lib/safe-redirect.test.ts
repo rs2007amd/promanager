@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pathForRole, safeRedirectPath } from "./safe-redirect";
+import { pathAfterFirstStep, pathForRole, safeRedirectPath } from "./safe-redirect";
 
 describe("safeRedirectPath", () => {
   it("keeps same-site paths with query and hash", () => {
@@ -45,5 +45,18 @@ describe("pathForRole", () => {
 
   it("does not confuse similar-looking paths", () => {
     expect(pathForRole("/managers-guide", "TENANT")).toBe("/managers-guide");
+  });
+});
+
+describe("pathAfterFirstStep", () => {
+  it("sends managers to the second step and remembers the page", () => {
+    expect(pathAfterFirstStep("/", "MANAGER")).toBe("/two-step");
+    expect(pathAfterFirstStep("/tenant", "MANAGER")).toBe("/two-step");
+    expect(pathAfterFirstStep("/manager/leases?x=1", "MANAGER")).toBe("/two-step?callbackUrl=%2Fmanager%2Fleases%3Fx%3D1");
+  });
+
+  it("leaves tenants as they were", () => {
+    expect(pathAfterFirstStep("/tenant/payments", "TENANT")).toBe("/tenant/payments");
+    expect(pathAfterFirstStep("/manager", "TENANT")).toBe("/");
   });
 });
