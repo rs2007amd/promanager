@@ -1,0 +1,104 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { getAccount, isDisabled, sessionStillValid, setAccountDisabled } from "./accounts";
+import { Prisma } from "./generated/prisma/client";
+import { prisma } from "./prisma";
+import type { Role } from "./roles";
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("before the migration has run", () => {
+  const dbError = (code: string) => new Prisma.PrismaClientKnownRequestError("x", { code, clientVersion: "x" });
+
+  it("treats everyone as enabled while the table is missing", async () => {
+    vi.spyOn(prisma.user, "findUnique")
+      .mockRejectedValueOnce(dbError("P2021"))
+      .mockResolvedValueOnce({ role: "TENANT" } as never);
+    expect(await getAccount("x")).toEqual({ role: "TENANT", disabledAt: null, lastActiveAt: null });
+  });
+
+  it("does not hide any other database problem", async () => {
+    vi.spyOn(prisma.user, "findUnique").mockRejectedValue(dbError("P1001"));
+    await expect(sessionStillValid("x", "TENANT", { signedIn: true })).rejects.toThrow();
+  });
+});
+
+// Needs a real database, so it runs in CI, where a throwaway one is set up
+describe.skipIf(!process.env.CI)("accounts (database)", () => {
+  const domain = `${randomUUID()}.test`;
+  const add = async (role: Role) =>
+    (await prisma.user.create({ data: { name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash: "x", role } })).id;
+  const valid = (id: string, role: Role, now?: Date) => sessionStillValid(id, role, { signedIn: true, now });
+
+  afterAll(async () => {
+    await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: domain } } });
+    await prisma.user.deleteMany({ where: { email: { endsWith: domain } } });
+    await prisma.$disconnect();
+  });
+
+  it("disabling ends sessions and sign-in links; enabling brings the account back", async () => {
+    const [admin, tenant] = [await add("ADMIN"), await add("TENANT")];
+    await prisma.loginToken.create({ data: { userId: tenant, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 1e6) } });
+    expect(await valid(tenant, "TENANT")).toBe(true);
+
+    expect(await setAccountDisabled({ actorId: admin, userId: tenant, disabled: true, reason: "Moved out" })).toBe("ok");
+    expect(await valid(tenant, "TENANT")).toBe(false);
+    expect(await isDisabled(tenant)).toBe(true);
+    expect(await prisma.loginToken.count({ where: { userId: tenant } })).toBe(0);
+    expect(await setAccountDisabled({ actorId: admin, userId: tenant, disabled: true })).toBe("unchanged");
+
+    expect(await setAccountDisabled({ actorId: admin, userId: tenant, disabled: false })).toBe("ok");
+    expect(await valid(tenant, "TENANT")).toBe(true);
+    const events = await prisma.accountEvent.findMany({ where: { userId: tenant }, orderBy: { createdAt: "asc" } });
+    expect(events.map((e) => [e.action, e.reason])).toEqual([["DISABLED", "Moved out"], ["ENABLED", null]]);
+  });
+
+  it("only lets an enabled admin do it, and never to themselves", async () => {
+    const [admin, other, manager, tenant] = [await add("ADMIN"), await add("ADMIN"), await add("MANAGER"), await add("TENANT")];
+    expect(await setAccountDisabled({ actorId: admin, userId: admin, disabled: true })).toBe("self");
+    expect(await setAccountDisabled({ actorId: manager, userId: tenant, disabled: true })).toBe("not_admin");
+    expect(await setAccountDisabled({ actorId: admin, userId: "nobody", disabled: true })).toBe("not_found");
+    expect(await setAccountDisabled({ actorId: admin, userId: other, disabled: true })).toBe("ok");
+    expect(await setAccountDisabled({ actorId: other, userId: tenant, disabled: true })).toBe("not_admin");
+  });
+
+  it("two admins disabling each other at once leaves one enabled", async () => {
+    for (let i = 0; i < 5; i++) {
+      const [a, b] = [await add("ADMIN"), await add("ADMIN")];
+      const results = await Promise.all([
+        setAccountDisabled({ actorId: a, userId: b, disabled: true }),
+        setAccountDisabled({ actorId: b, userId: a, disabled: true }),
+      ]);
+      expect(results.sort()).toEqual(["not_admin", "ok"]);
+    }
+  });
+
+  it("ends the session when the account is deleted or its role changes", async () => {
+    const id = await add("MANAGER");
+    expect(await valid(id, "MANAGER")).toBe(true);
+    expect(await valid(id, "ADMIN")).toBe(false);
+    await prisma.user.delete({ where: { id } });
+    expect(await valid(id, "MANAGER")).toBe(false);
+  });
+
+  it("records activity at most hourly, and not for half a sign-in", async () => {
+    const id = await add("TENANT");
+    const last = async () => (await getAccount(id))?.lastActiveAt?.getTime();
+    const start = new Date("2026-01-01T00:00:00Z");
+    await sessionStillValid(id, "TENANT", { signedIn: false, now: start });
+    expect(await last()).toBeUndefined();
+    expect(await Promise.all(Array.from({ length: 5 }, () => valid(id, "TENANT", start)))).not.toContain(false);
+    await valid(id, "TENANT", new Date(start.getTime() + 59 * 60_000));
+    expect(await last()).toBe(start.getTime());
+    const later = new Date(start.getTime() + 61 * 60_000);
+    await valid(id, "TENANT", later);
+    expect(await last()).toBe(later.getTime());
+  });
+
+  it("keeps the history after the account is deleted", async () => {
+    const [admin, tenant] = [await add("ADMIN"), await add("TENANT")];
+    await setAccountDisabled({ actorId: admin, userId: tenant, disabled: true });
+    const { email } = await prisma.user.delete({ where: { id: tenant } });
+    expect(await prisma.accountEvent.findFirst({ where: { userEmail: email } })).toMatchObject({ userId: null, action: "DISABLED" });
+  });
+});

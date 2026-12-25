@@ -1,4 +1,4 @@
-// Turns off two-step login for a manager who lost both their phone and their
+// Turns off two-step login for an admin or manager who lost both their phone and their
 // recovery codes. They set it up again at the next sign-in.
 //   npm run two-step:reset -- manager@example.com
 import "./env";

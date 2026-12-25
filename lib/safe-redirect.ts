@@ -1,3 +1,5 @@
+import { homeFor, needsTwoStep, type Role } from "./roles";
+
 // Turns a user-supplied "come back here after login" value into a safe,
 // same-site path. Anything else (absolute URLs, protocol-relative "//evil",
 // backslash tricks, non-strings) falls back to "/".
@@ -20,19 +22,20 @@ export function safeRedirectPath(raw: unknown, fallback = "/"): string {
   return path;
 }
 
-// Each role has its own area. A path inside the other role's area falls back
+// Each role has its own area. A path inside another role's area falls back
 // to "/", which sends the user to their own home.
-export function pathForRole(path: string, role: "MANAGER" | "TENANT" | undefined): string {
+export function pathForRole(path: string, role: Role | undefined): string {
   const inArea = (area: string) => path === area || path.startsWith(`${area}/`) || path.startsWith(`${area}?`);
-  if (inArea("/manager") && role !== "MANAGER") return "/";
-  if (inArea("/tenant") && role !== "TENANT") return "/";
+  for (const owner of ["ADMIN", "MANAGER", "TENANT"] as const) {
+    if (inArea(homeFor(owner)) && role !== owner) return "/";
+  }
   return path;
 }
 
-// Where to go after the password or emailed link. Managers still have the
-// second step ahead of them, which then sends them on to `path`.
-export function pathAfterFirstStep(path: string, role: "MANAGER" | "TENANT" | undefined): string {
+// Where to go after the password or emailed link. Admins and managers still
+// have the second step ahead of them, which then sends them on to `path`.
+export function pathAfterFirstStep(path: string, role: Role | undefined): string {
   const target = pathForRole(path, role);
-  if (role !== "MANAGER") return target;
+  if (!needsTwoStep(role)) return target;
   return target === "/" ? "/two-step" : `/two-step?callbackUrl=${encodeURIComponent(target)}`;
 }

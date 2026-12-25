@@ -8,6 +8,7 @@ datasource db {
 }
 
 enum Role {
+  ADMIN
   MANAGER
   TENANT
 }
@@ -52,6 +53,38 @@ model User {
   tenant       Tenant?
   loginTokens  LoginToken[]
   twoStep      TwoStep?
+  accountState AccountState?
+  events       AccountEvent[]
+}
+
+// Whether an account may sign in, and when it was last used. A table of its
+// own, so sign-in keeps working while this migration is still being applied.
+model AccountState {
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  disabledAt   DateTime?
+  lastActiveAt DateTime?
+}
+
+enum AccountAction {
+  DISABLED
+  ENABLED
+}
+
+// Who turned which account off or on. Emails are copied in, so the history
+// still makes sense after an account is deleted.
+model AccountEvent {
+  id         String        @id @default(cuid())
+  action     AccountAction
+  userId     String?
+  user       User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail  String
+  actorEmail String
+  reason     String?
+  createdAt  DateTime      @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 // A manager's authenticator app. The secret is encrypted with a key made from

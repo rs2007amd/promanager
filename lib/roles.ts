@@ -1,0 +1,25 @@
+// Roles as stored in the database
+export type Role = "ADMIN" | "MANAGER" | "TENANT";
+
+// What a session can have. TWO_STEP_PENDING: an admin or manager who hasn't
+// finished two-step login. It is a role of its own so that every check for
+// "ADMIN" or "MANAGER" refuses it.
+export type SessionRole = Role | "TWO_STEP_PENDING";
+
+const homes: Record<SessionRole, string> = {
+  ADMIN: "/admin",
+  MANAGER: "/manager",
+  TENANT: "/tenant",
+  TWO_STEP_PENDING: "/two-step",
+};
+
+export function homeFor(role: SessionRole): string {
+  return homes[role];
+}
+
+// Admins and managers can see or change other people's data
+export function needsTwoStep(role: unknown): boolean {
+  return role === "ADMIN" || role === "MANAGER";
+}
+
+export const roleLabels: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", TENANT: "Tenant" };

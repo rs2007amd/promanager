@@ -24,6 +24,7 @@ export default async function LoginPage({
   // Seed-script accounts, offered as one-click fill-ins during development only
   const devAccounts = isDev
     ? [
+        { label: "Admin", email: "admin@example.com", password: "ChangeMe123!" },
         { label: "Manager", email: "manager@example.com", password: "ChangeMe123!" },
         { label: "Tenant", email: "avery@example.com", password: "ChangeMe123!" },
       ]

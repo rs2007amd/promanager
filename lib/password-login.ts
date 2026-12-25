@@ -1,6 +1,8 @@
 import bcrypt from "bcryptjs";
+import { isDisabled } from "./accounts";
 import { prisma } from "./prisma";
 import { clearAttempts, refundAttempt, takeAttempt, type Limit } from "./rate-limit";
+import type { Role } from "./roles";
 import { passesTurnstile } from "./turnstile";
 
 // Counted per email *and* address: counting by email alone would let anyone
@@ -14,8 +16,8 @@ export const PASSWORD_IP_LIMIT: Limit = { name: "password-ip", max: 30, windowMi
 const NO_ACCOUNT_HASH = "$2b$12$OwphZ7boQFAx0gOnKjftDOqUJfyEiDCi9WUSVbAWZE7JcD24Ls5Bi";
 
 export type PasswordLoginResult =
-  | { ok: true; user: { id: string; name: string; email: string; role: "MANAGER" | "TENANT" } }
-  | { ok: false; reason: "invalid" | "rate_limited" | "bot_check" };
+  | { ok: true; user: { id: string; name: string; email: string; role: Role } }
+  | { ok: false; reason: "invalid" | "rate_limited" | "bot_check" | "disabled" };
 
 export async function checkPasswordLogin(input: {
   email: string;
@@ -35,6 +37,9 @@ export async function checkPasswordLogin(input: {
   const user = await prisma.user.findUnique({ where: { email } });
   const matches = await bcrypt.compare(password, user?.passwordHash ?? NO_ACCOUNT_HASH);
   if (!user || !matches) return { ok: false, reason: "invalid" };
+
+  // Said only after the right password, so it tells strangers nothing
+  if (await isDisabled(user.id)) return { ok: false, reason: "disabled" };
 
   // Only failures count
   await Promise.all([clearAttempts(PASSWORD_LIMIT, subject), ip && refundAttempt(PASSWORD_IP_LIMIT, ip)]);

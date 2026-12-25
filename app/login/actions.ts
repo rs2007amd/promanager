@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { signIn } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { isDisabled } from "@/lib/accounts";
 import { clientIp } from "@/lib/client-ip";
 import { sendEmail } from "@/lib/email";
 import {
@@ -26,6 +27,7 @@ import { pathAfterFirstStep, safeRedirectPath } from "@/lib/safe-redirect";
 import { TURNSTILE_FIELD, passesTurnstile } from "@/lib/turnstile";
 
 const BOT_CHECK_FAILED = "We couldn't confirm you're not a bot. Please try again.";
+const ACCOUNT_DISABLED = "This account is turned off. Contact your property manager or administrator.";
 
 const emailSchema = z
   .string()
@@ -52,6 +54,7 @@ export async function authenticate(
       if (error.code === "rate_limited") {
         return `Too many sign-in attempts. Please try again in ${PASSWORD_LIMIT.windowMinutes} minutes.`;
       }
+      if (error.code === "disabled") return ACCOUNT_DISABLED;
       return error.code === "bot_check" ? BOT_CHECK_FAILED : "Invalid email or password.";
     }
     if (error instanceof AuthError) return "Something went wrong. Please try again.";
@@ -99,7 +102,7 @@ async function sendLoginLink(email: string, callbackUrl: string | undefined) {
     where: { email },
     select: { id: true, name: true },
   });
-  if (!user) return;
+  if (!user || (await isDisabled(user.id))) return;
 
   const now = new Date();
   const { token, tokenHash } = generateLoginToken();

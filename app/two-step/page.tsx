@@ -18,7 +18,7 @@ export default async function TwoStepPage({
 }) {
   const session = await auth();
   if (!session) redirect("/login");
-  if (session.user.role !== "MANAGER_PENDING") redirect("/");
+  if (session.user.role !== "TWO_STEP_PENDING") redirect("/");
 
   const { id, email } = session.user;
   const { callbackUrl: raw } = await searchParams;

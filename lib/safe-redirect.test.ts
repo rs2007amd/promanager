@@ -60,3 +60,13 @@ describe("pathAfterFirstStep", () => {
     expect(pathAfterFirstStep("/manager", "TENANT")).toBe("/");
   });
 });
+
+describe("admin area", () => {
+  it("is only for admins, who also have a second step", () => {
+    expect(pathForRole("/admin/history", "ADMIN")).toBe("/admin/history");
+    expect(pathForRole("/admin", "MANAGER")).toBe("/");
+    expect(pathForRole("/admin?q=a", "TENANT")).toBe("/");
+    expect(pathForRole("/manager", "ADMIN")).toBe("/");
+    expect(pathAfterFirstStep("/admin/history", "ADMIN")).toBe("/two-step?callbackUrl=%2Fadmin%2Fhistory");
+  });
+});

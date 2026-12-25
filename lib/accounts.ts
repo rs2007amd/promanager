@@ -1,0 +1,110 @@
+import { Prisma } from "./generated/prisma/client";
+import { prisma } from "./prisma";
+import type { Role } from "./roles";
+
+// Turning accounts off and on, and remembering when each was last used.
+
+const TOUCH_EVERY_MS = 60 * 60_000;
+
+type Account = { role: Role; disabledAt: Date | null; lastActiveAt: Date | null };
+
+export async function getAccount(userId: string): Promise<Account | null> {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, accountState: { select: { disabledAt: true, lastActiveAt: true } } },
+    });
+    if (!user) return null;
+    return {
+      role: user.role,
+      disabledAt: user.accountState?.disabledAt ?? null,
+      lastActiveAt: user.accountState?.lastActiveAt ?? null,
+    };
+  } catch (error) {
+    // The app can go live a few minutes before the migration that adds the
+    // table. Nobody can have been disabled yet, so carry on without it.
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2021") throw error;
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    return user && { role: user.role, disabledAt: null, lastActiveAt: null };
+  }
+}
+
+export async function isDisabled(userId: string): Promise<boolean> {
+  return !!(await getAccount(userId))?.disabledAt;
+}
+
+// Runs for every signed-in request. False ends the session: the account was
+// disabled or deleted, or its role changed.
+export async function sessionStillValid(
+  userId: string,
+  role: unknown,
+  { signedIn, now = new Date() }: { signedIn: boolean; now?: Date }
+): Promise<boolean> {
+  const account = await getAccount(userId);
+  if (!account || account.disabledAt || account.role !== role) return false;
+  // Half a sign-in is not using the account
+  if (signedIn) await noteActivity(userId, account, now);
+  return true;
+}
+
+// People stay signed in for weeks, so this follows visits, not sign-ins.
+// Written at most once an hour; a failure must not end the session.
+async function noteActivity(userId: string, account: Account, now: Date): Promise<void> {
+  if (account.lastActiveAt && now.getTime() - account.lastActiveAt.getTime() < TOUCH_EVERY_MS) return;
+  try {
+    await prisma.accountState.upsert({
+      where: { userId },
+      create: { userId, lastActiveAt: now },
+      update: { lastActiveAt: now },
+    });
+  } catch (error) {
+    // Two requests at once can both try to create the row; one is enough
+    const expected = error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2021"].includes(error.code);
+    if (!expected) console.error("Last activity could not be saved", error);
+  }
+}
+
+export type ChangeResult = "ok" | "not_found" | "self" | "not_admin" | "unchanged";
+
+// Disables or enables an account and records who did it
+export async function setAccountDisabled(input: {
+  actorId: string;
+  userId: string;
+  disabled: boolean;
+  reason?: string | null;
+}): Promise<ChangeResult> {
+  const { actorId, userId, disabled } = input;
+  if (actorId === userId) return "self";
+
+  return prisma.$transaction(async (tx) => {
+    // Admins take turns here. Otherwise two admins disabling each other at the
+    // same moment could leave nobody able to sign in.
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "role" = 'ADMIN' ORDER BY "id" FOR UPDATE`;
+    const select = { id: true, email: true, role: true, accountState: { select: { disabledAt: true } } } as const;
+    const actor = await tx.user.findUnique({ where: { id: actorId }, select });
+    if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
+
+    const user = await tx.user.findUnique({ where: { id: userId }, select });
+    if (!user) return "not_found";
+    if (!!user.accountState?.disabledAt === disabled) return "unchanged";
+
+    const disabledAt = disabled ? new Date() : null;
+    await tx.accountState.upsert({
+      where: { userId },
+      create: { userId, disabledAt },
+      update: { disabledAt },
+    });
+    // Sign-in links already in their inbox stop working too
+    if (disabled) await tx.loginToken.deleteMany({ where: { userId } });
+    await tx.accountEvent.create({
+      data: {
+        action: disabled ? "DISABLED" : "ENABLED",
+        userId,
+        userEmail: user.email,
+        actorEmail: actor.email,
+        reason: input.reason || null,
+      },
+    });
+    return "ok";
+  });
+}
