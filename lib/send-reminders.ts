@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma } from "./generated/prisma/client";
 import { sendEmail } from "@/lib/email";
 import { startOfDayUtc } from "@/lib/expiry";
 import { buildReminderEmail } from "@/lib/reminder-email";

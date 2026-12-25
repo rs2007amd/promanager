@@ -13,7 +13,8 @@
     "test:e2e": "playwright test --pass-with-no-tests"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.3",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@vercel/blob": "^2.8.2",
     "bcryptjs": "^3.0.3",
     "next": "16.5.3",
@@ -32,13 +33,10 @@
     "@types/react-dom": "^19",
     "eslint": "^10.17.0",
     "eslint-config-next": "16.5.3",
-    "prisma": "^6.19.3",
+    "prisma": "^7.10.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
-  },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
   }
 }

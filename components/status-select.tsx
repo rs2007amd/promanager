@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { RequestStatus } from "@prisma/client";
+import { RequestStatus } from "@/lib/generated/prisma/enums";
 import { updateRequestStatus } from "@/app/tenant/maintenance/actions";
 
 export function StatusSelect({ id, current }: { id: string; current: RequestStatus }) {

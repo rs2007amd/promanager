@@ -42,6 +42,9 @@ next-env.d.ts
 
 !.env.example
 
+# Prisma client, made by `prisma generate`
+/lib/generated/
+
 # Playwright output
 /test-results/
 /playwright-report/
