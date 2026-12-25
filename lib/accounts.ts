@@ -1,4 +1,6 @@
+import bcrypt from "bcryptjs";
 import { Prisma } from "./generated/prisma/client";
+import { generateTempPassword } from "./passwords";
 import { prisma } from "./prisma";
 import type { Role } from "./roles";
 
@@ -61,6 +63,29 @@ async function noteActivity(userId: string, account: Account, now: Date): Promis
     // Two requests at once can both try to create the row; one is enough
     const expected = error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2021"].includes(error.code);
     if (!expected) console.error("Last activity could not be saved", error);
+  }
+}
+
+// Adds a manager and records who did it. Returns the temporary password, which
+// isn't stored anywhere, or null if the email already has an account.
+export async function createManager(input: { name: string; email: string; actorEmail: string }): Promise<string | null> {
+  const { name, email, actorEmail } = input;
+  const password = generateTempPassword();
+  const passwordHash = await bcrypt.hash(password, 12);
+  try {
+    await prisma.user.create({
+      data: {
+        name,
+        email,
+        passwordHash,
+        role: "MANAGER",
+        events: { create: { action: "CREATED", userEmail: email, actorEmail } },
+      },
+    });
+    return password;
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null;
+    throw error;
   }
 }
 

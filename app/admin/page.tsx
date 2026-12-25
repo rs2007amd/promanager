@@ -53,7 +53,13 @@ export default async function AccountsPage({
 
   return (
     <main className="page">
-      <PageHeader title="Accounts" description={`${total} ${total === 1 ? "account" : "accounts"}. Managers are disabled after ${INACTIVE_DAYS.MANAGER} days without use, and tenants without a lease after ${INACTIVE_DAYS.TENANT}. They get an email ${WARNING_DAYS} days before.`} />
+      <PageHeader title="Accounts" description={`${total} ${total === 1 ? "account" : "accounts"}. Managers are disabled after ${INACTIVE_DAYS.MANAGER} days without use, and tenants without a lease after ${INACTIVE_DAYS.TENANT}. They get an email ${WARNING_DAYS} days before.`}
+        actions={
+          <Link href="/admin/accounts/new" className="btn btn-primary">
+            Add manager
+          </Link>
+        }
+      />
 
       <form className="flex flex-wrap items-end gap-3" role="search">
         <div className="min-w-48 flex-1 space-y-1.5">

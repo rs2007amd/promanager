@@ -29,6 +29,8 @@ export const tenantSchema = z.object({
     .transform((v) => (v === "" ? null : v)),
 });
 
+export const managerSchema = tenantSchema.pick({ name: true, email: true });
+
 export const leaseSchema = z
   .object({
     tenantId: z.string().min(1, "Choose a tenant"),

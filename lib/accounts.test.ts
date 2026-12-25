@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { getAccount, isDisabled, sessionStillValid, setAccountDisabled } from "./accounts";
+import bcrypt from "bcryptjs";
+import { createManager, getAccount, isDisabled, sessionStillValid, setAccountDisabled } from "./accounts";
 import { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
 import type { Role } from "./roles";
@@ -34,6 +35,20 @@ describe.skipIf(!process.env.CI)("accounts (database)", () => {
     await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: domain } } });
     await prisma.user.deleteMany({ where: { email: { endsWith: domain } } });
     await prisma.$disconnect();
+  });
+
+  it("adds a manager with a working password and records who did it", async () => {
+    const email = `${randomUUID()}@${domain}`;
+    const input = { name: "Mo", email, actorEmail: "boss@x.test" };
+    const password = await createManager(input);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email }, include: { events: true } });
+    expect(user.role).toBe("MANAGER");
+    expect(await bcrypt.compare(password!, user.passwordHash)).toBe(true);
+    expect(user.events).toMatchObject([{ action: "CREATED", userEmail: email, actorEmail: "boss@x.test" }]);
+
+    // Same email again: refused, and nothing about the account changes
+    expect(await createManager({ ...input, name: "Other" })).toBeNull();
+    expect(await prisma.user.findUniqueOrThrow({ where: { email }, include: { events: true } })).toEqual(user);
   });
 
   it("disabling ends sessions and sign-in links; enabling brings the account back", async () => {
