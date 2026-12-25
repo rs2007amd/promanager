@@ -75,11 +75,12 @@ model AccountState {
 }
 
 enum AccountAction {
+  CREATED
   DISABLED
   ENABLED
 }
 
-// Who turned which account off or on. Emails are copied in, so the history
+// Who added a manager, or turned which account off or on. Emails are copied in, so the history
 // still makes sense after an account is deleted.
 model AccountEvent {
   id         String        @id @default(cuid())

@@ -7,7 +7,7 @@ their lease, pay rent online, and submit maintenance requests with photos.
 ## Features
 
 - Manager dashboard: occupancy, vacant units, and overdue rent
-- Admin area: see every account, when it was last used, and disable or enable it
+- Admin area: add managers, see every account, when it was last used, and disable or enable it
 - Unused accounts are disabled automatically after an email warning: managers after 90 days, tenants after 180 days if they have no active or upcoming lease and no unpaid rent. Admins never are. Without working email, nobody is disabled
 - Role-based access (admin, manager and tenant) with per-record permission checks
 - Online rent payments through Stripe Checkout

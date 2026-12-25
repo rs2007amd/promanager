@@ -12,7 +12,7 @@ export default async function HistoryPage() {
 
   return (
     <main className="page">
-      <PageHeader title="History" description="The last 100 times an account was disabled or enabled." />
+      <PageHeader title="History" description="The last 100 times a manager was added, or an account was disabled or enabled." />
       <HistoryList events={events} />
     </main>
   );
