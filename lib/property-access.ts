@@ -1,0 +1,134 @@
+import { Prisma } from "./generated/prisma/client";
+import { prisma } from "./prisma";
+
+// Which properties a manager may see and change. A manager with no
+// ManagerLimit row has all of them, including ones added later.
+
+// The app can go live a few minutes before the migration that adds these
+// tables. Nobody has been limited yet, so everyone still has every property.
+export function tablesMissing(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2021";
+}
+
+async function isLimited(userId: string): Promise<boolean> {
+  try {
+    return (await prisma.managerLimit.count({ where: { userId } })) > 0;
+  } catch (error) {
+    if (tablesMissing(error)) return false;
+    throw error;
+  }
+}
+
+// Filters that match only what this manager may work with. Every query on a
+// manager's behalf needs one, reads and writes alike.
+export function filtersFor(userId: string, limited: boolean) {
+  const property = (limited ? { access: { some: { userId } } } : {}) satisfies Prisma.PropertyWhereInput;
+  const unit = (limited ? { property } : {}) satisfies Prisma.UnitWhereInput;
+  const lease = (limited ? { unit } : {}) satisfies Prisma.LeaseWhereInput;
+  const payment = (limited ? { lease } : {}) satisfies Prisma.PaymentWhereInput;
+  const request = (limited ? { unit } : {}) satisfies Prisma.MaintenanceRequestWhereInput;
+
+  // Tenants who lease, or have leased, at one of the properties. Someone who
+  // never had a lease is seen only by the manager who added them.
+  const tenant = (limited
+    ? { OR: [{ leases: { some: lease } }, { leases: { none: {} }, addition: { managerId: userId } }] }
+    : {}) satisfies Prisma.TenantWhereInput;
+
+  // Changing someone's email or password gives control of their account, so not
+  // while they lease at a property this manager doesn't have
+  const editableTenant = (limited
+    ? {
+        AND: [
+          tenant,
+          {
+            leases: {
+              none: { status: { in: ["ACTIVE", "PENDING"] }, unit: { property: { access: { none: { userId } } } } },
+            },
+          },
+        ],
+      }
+    : {}) satisfies Prisma.TenantWhereInput;
+
+  return { userId, limited, property, unit, lease, payment, request, tenant, editableTenant };
+}
+
+export type ManagerFilters = ReturnType<typeof filtersFor>;
+
+export async function getManagerFilters(userId: string): Promise<ManagerFilters> {
+  return filtersFor(userId, await isLimited(userId));
+}
+
+// The ids of the only properties a manager has, or null for all of them
+export async function getManagerProperties(userId: string): Promise<string[] | null> {
+  if (!(await isLimited(userId))) return null;
+  const rows = await prisma.propertyAccess.findMany({ where: { userId }, select: { propertyId: true } });
+  return rows.map((r) => r.propertyId);
+}
+
+// For the account history
+export function describeAccess(names: string[] | null): string {
+  if (!names) return "All properties";
+  return names.length ? `Only ${names.join(", ")}` : "No properties";
+}
+
+export type AccessResult = "ok" | "not_found" | "not_admin" | "unchanged" | "not_ready";
+
+// Sets which properties a manager has and records who did it. `selected` null
+// means all. `shown` is what the admin could choose from: a property added
+// since their page loaded is left as it is.
+export async function setManagerProperties(input: {
+  actorId: string;
+  managerId: string;
+  selected: string[] | null;
+  shown: string[];
+}): Promise<AccessResult> {
+  const { actorId, managerId, selected, shown } = input;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Changes to one manager take turns
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${managerId} FOR UPDATE`;
+      const select = { email: true, role: true, accountState: { select: { disabledAt: true } } } as const;
+      const actor = await tx.user.findUnique({ where: { id: actorId }, select });
+      if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
+      const manager = await tx.user.findUnique({ where: { id: managerId }, select });
+      if (manager?.role !== "MANAGER") return "not_found";
+
+      const where = { userId: managerId };
+      const wasLimited = (await tx.managerLimit.count({ where })) > 0;
+      const before = wasLimited ? (await tx.propertyAccess.findMany({ where })).map((r) => r.propertyId) : [];
+
+      let names: string[] | null = null;
+      if (!selected) {
+        if (!wasLimited) return "unchanged";
+        await tx.managerLimit.delete({ where });
+        await tx.propertyAccess.deleteMany({ where });
+      } else {
+        const keep = before.filter((id) => !shown.includes(id));
+        const after = await tx.property.findMany({
+          where: { id: { in: [...keep, ...selected] } },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        });
+        if (wasLimited && after.length === before.length && after.every((p) => before.includes(p.id))) return "unchanged";
+        await tx.managerLimit.upsert({ where, create: where, update: {} });
+        await tx.propertyAccess.deleteMany({ where });
+        await tx.propertyAccess.createMany({ data: after.map((p) => ({ ...where, propertyId: p.id })) });
+        names = after.map((p) => p.name);
+      }
+
+      await tx.accountEvent.create({
+        data: {
+          action: "ACCESS_CHANGED",
+          userId: managerId,
+          userEmail: manager.email,
+          actorEmail: actor.email,
+          reason: describeAccess(names),
+        },
+      });
+      return "ok";
+    });
+  } catch (error) {
+    if (tablesMissing(error)) return "not_ready";
+    throw error;
+  }
+}

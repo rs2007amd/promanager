@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { monthStart } from "@/lib/dates";
 import { firstCharge } from "@/lib/leases";
 import { prisma } from "@/lib/prisma";
@@ -33,7 +33,7 @@ export async function createLease(
   _prev: FormState,
   formData: FormData
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
   const values = toValues(formData);
 
   const parsed = leaseSchema.safeParse(Object.fromEntries(formData));
@@ -59,8 +59,8 @@ export async function createLease(
   }
 
   const [tenant, unit, activeLease] = await Promise.all([
-    prisma.tenant.findUnique({ where: { id: d.tenantId }, select: { id: true } }),
-    prisma.unit.findUnique({ where: { id: d.unitId }, select: { id: true } }),
+    prisma.tenant.findUnique({ where: { ...mine.tenant, id: d.tenantId }, select: { id: true } }),
+    prisma.unit.findUnique({ where: { ...mine.unit, id: d.unitId }, select: { id: true } }),
     prisma.lease.findFirst({
       where: { tenantId: d.tenantId, status: "ACTIVE" },
       select: { id: true },
@@ -75,7 +75,7 @@ export async function createLease(
   const lease = await prisma.$transaction(async (tx) => {
     // Claim the unit only if it is still vacant, so two leases can't collide
     const claimed = await tx.unit.updateMany({
-      where: { id: d.unitId, status: "VACANT" },
+      where: { ...mine.unit, id: d.unitId, status: "VACANT" },
       data: { status: "OCCUPIED" },
     });
     if (claimed.count === 0) return null;
@@ -118,10 +118,10 @@ export async function createLease(
 }
 
 export async function endLease(leaseId: string, _prev: FormState): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const lease = await prisma.lease.findUnique({
-    where: { id: leaseId },
+    where: { ...mine.lease, id: leaseId },
     select: { id: true, unitId: true, status: true },
   });
   if (!lease) return { error: "Lease not found." };
@@ -147,13 +147,13 @@ export async function markPaymentPaid(
   _prev: FormState,
   formData: FormData
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const method = z.enum(PAYMENT_METHODS).safeParse(formData.get("method"));
   if (!method.success) return { error: "Choose a payment method." };
 
   const payment = await prisma.payment.findUnique({
-    where: { id: paymentId },
+    where: { ...mine.payment, id: paymentId },
     select: { leaseId: true, status: true, stripeSessionId: true },
   });
   if (!payment) return { error: "Charge not found." };
@@ -180,7 +180,7 @@ export async function markPaymentPaid(
 
   // Only marks it if a Stripe payment didn't land in the meantime
   const updated = await prisma.payment.updateMany({
-    where: { id: paymentId, status: { not: "PAID" } },
+    where: { ...mine.payment, id: paymentId, status: { not: "PAID" } },
     data: { status: "PAID", paidAt: new Date(), method: method.data },
   });
 

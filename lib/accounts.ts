@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { Prisma } from "./generated/prisma/client";
 import { generateTempPassword } from "./passwords";
 import { prisma } from "./prisma";
+import { describeAccess } from "./property-access";
 import type { Role } from "./roles";
 
 // Turning accounts off and on, and remembering when each was last used.
@@ -84,8 +85,21 @@ async function noteActivity(userId: string, account: Account, now: Date): Promis
 
 // Adds a manager and records who did it. Returns the temporary password, which
 // isn't stored anywhere, or null if the email already has an account.
-export async function createManager(input: { name: string; email: string; actorEmail: string }): Promise<string | null> {
-  const { name, email, actorEmail } = input;
+// `propertyIds` null means every property.
+export async function createManager(input: {
+  name: string;
+  email: string;
+  actorEmail: string;
+  propertyIds: string[] | null;
+}): Promise<string | null> {
+  const { name, email, actorEmail, propertyIds } = input;
+  const properties =
+    propertyIds &&
+    (await prisma.property.findMany({
+      where: { id: { in: propertyIds } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }));
   const password = generateTempPassword();
   const passwordHash = await bcrypt.hash(password, 12);
   try {
@@ -95,7 +109,18 @@ export async function createManager(input: { name: string; email: string; actorE
         email,
         passwordHash,
         role: "MANAGER",
-        events: { create: { action: "CREATED", userEmail: email, actorEmail } },
+        events: {
+          create: {
+            action: "CREATED",
+            userEmail: email,
+            actorEmail,
+            reason: describeAccess(properties && properties.map((p) => p.name)),
+          },
+        },
+        ...(properties && {
+          managerLimit: { create: {} },
+          propertyAccess: { create: properties.map((p) => ({ propertyId: p.id })) },
+        }),
       },
     });
     return password;

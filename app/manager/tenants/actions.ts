@@ -5,11 +5,12 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { replacePassword } from "@/lib/change-password";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
 import { generateTempPassword } from "@/lib/passwords";
+import { tablesMissing } from "@/lib/property-access";
 import { tenantSchema } from "@/lib/validation/tenant-lease";
 
 function toValues(formData: FormData) {
@@ -32,10 +33,16 @@ function isDuplicate(e: unknown) {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 
-function duplicateEmail(formData: FormData): FormState {
+function duplicateEmail(formData: FormData, limited: boolean): FormState {
   return {
     error: "Please fix the highlighted fields.",
-    fieldErrors: { email: ["An account with this email already exists."] },
+    fieldErrors: {
+      email: [
+        limited
+          ? "An account with this email already exists. If you can't find them in your list, ask an admin."
+          : "An account with this email already exists.",
+      ],
+    },
     values: toValues(formData),
   };
 }
@@ -49,7 +56,7 @@ export async function createTenant(
   _prev: FormState,
   formData: FormData
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const parsed = tenantSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
@@ -57,18 +64,20 @@ export async function createTenant(
   const tempPassword = generateTempPassword();
   const passwordHash = await bcrypt.hash(tempPassword, 12);
 
+  const { name, email, phone } = parsed.data;
+  const create = (addition?: { create: { managerId: string } }) =>
+    prisma.user.create({
+      data: { name, email, passwordHash, role: "TENANT", tenant: { create: { phone, addition } } },
+    });
+
   try {
-    await prisma.user.create({
-      data: {
-        name: parsed.data.name,
-        email: parsed.data.email,
-        passwordHash,
-        role: "TENANT",
-        tenant: { create: { phone: parsed.data.phone } },
-      },
+    await create({ create: { managerId: mine.userId } }).catch((e) => {
+      // Before the migration has run there is nowhere to note who added them
+      if (!tablesMissing(e)) throw e;
+      return create();
     });
   } catch (e) {
-    if (isDuplicate(e)) return duplicateEmail(formData);
+    if (isDuplicate(e)) return duplicateEmail(formData, mine.limited);
     throw e;
   }
 
@@ -84,13 +93,13 @@ export async function updateTenant(
   _prev: FormState,
   formData: FormData
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const parsed = tenantSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
 
   const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
+    where: { ...mine.editableTenant, id: tenantId },
     select: { userId: true },
   });
   if (!tenant) return { error: "Tenant not found." };
@@ -107,7 +116,7 @@ export async function updateTenant(
       }),
     ]);
   } catch (e) {
-    if (isDuplicate(e)) return duplicateEmail(formData);
+    if (isDuplicate(e)) return duplicateEmail(formData, mine.limited);
     throw e;
   }
 
@@ -119,10 +128,10 @@ export async function resetTenantPassword(
   tenantId: string,
   _prev: FormState
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
+    where: { ...mine.editableTenant, id: tenantId },
     select: { userId: true },
   });
   if (!tenant) return { error: "Tenant not found." };
@@ -139,10 +148,10 @@ export async function deleteTenant(
   tenantId: string,
   _prev: FormState
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
+    where: { ...mine.editableTenant, id: tenantId },
     include: { _count: { select: { leases: true, requests: true } } },
   });
   if (!tenant) return { error: "Tenant not found." };

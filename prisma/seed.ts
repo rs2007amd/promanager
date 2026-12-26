@@ -78,6 +78,18 @@ async function main() {
     include: { units: true },
   });
 
+  // Only sees Maple Court
+  await prisma.user.create({
+    data: {
+      name: "Lee Limited",
+      email: "limited@example.com",
+      passwordHash,
+      role: "MANAGER",
+      managerLimit: { create: {} },
+      propertyAccess: { create: { propertyId: maple.id } },
+    },
+  });
+
   const tenantPlans = [
     { name: "Avery Johnson", email: "avery@example.com", unit: oak.units[0], dueDay: 1, pattern: "ALL_PAID" },
     { name: "Jordan Lee", email: "jordan@example.com", unit: oak.units[1], dueDay: 1, pattern: "CURRENT_UNPAID" },

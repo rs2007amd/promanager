@@ -7,7 +7,7 @@ their lease, pay rent online, and submit maintenance requests with photos.
 ## Features
 
 - Manager dashboard: occupancy, vacant units, and overdue rent
-- Admin area: add managers, see every account, when it was last used, and disable or enable it
+- Admin area: add managers, choose which properties each one can work with, see every account, when it was last used, and disable or enable it
 - Unused accounts are disabled automatically after an email warning: managers after 90 days, tenants after 180 days if they have no active or upcoming lease and no unpaid rent. Admins never are. Without working email, nobody is disabled
 - Role-based access (admin, manager and tenant) with per-record permission checks
 - Online rent payments through Stripe Checkout
@@ -43,6 +43,7 @@ Open http://localhost:3000.
 |---|---|---|
 | Admin | admin@example.com | ChangeMe123! |
 | Manager | manager@example.com | ChangeMe123! |
+| Manager, Maple Court only | limited@example.com | ChangeMe123! |
 | Tenant | avery@example.com | ChangeMe123! |
 
 The admin and manager accounts ask you to set up two-step login the first time you sign
@@ -116,7 +117,10 @@ Never commit `.env`. Only `.env.example` (with empty values) belongs in Git.
   one and ends all their other sessions. "Forgot password?" emails a one-time
   link instead. That, and a manager's reset, end all of the person's sessions.
 - Account status is checked on every request, so disabling an account ends its
-  sessions at once. Admins see accounts only, not properties, leases or payments.
+  sessions at once. Admins see accounts and property names, not leases or payments.
+- A manager can be limited to certain properties. Queries made for a manager use the
+  filters from `requireManagerFilters`, which also decide which tenants they see. A
+  limited manager can't change a tenant who leases at someone else's property.
 - Payment amounts always come from the database, never from the client.
 - Card details never touch this server (Stripe-hosted checkout).
 

@@ -57,6 +57,36 @@ model User {
   events            AccountEvent[]
   inactivityWarning InactivityWarning?
   passwordChange    PasswordChange?
+  managerLimit      ManagerLimit?
+  propertyAccess    PropertyAccess[]
+  tenantsAdded      TenantAddition[]
+}
+
+// A manager who may only work with certain properties, listed in
+// PropertyAccess. Without this row a manager has every property.
+model ManagerLimit {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PropertyAccess {
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, propertyId])
+  @@index([propertyId])
+}
+
+// Which manager added a tenant, so they can find them before the first lease
+model TenantAddition {
+  tenantId  String @id
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  managerId String
+  manager   User   @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@index([managerId])
 }
 
 // When someone last changed their password. Sessions from before then have
@@ -88,9 +118,11 @@ enum AccountAction {
   CREATED
   DISABLED
   ENABLED
+  ACCESS_CHANGED
 }
 
-// Who added a manager, or turned which account off or on. Emails are copied in, so the history
+// Who added a manager, turned which account off or on, or changed which
+// properties a manager has. Emails are copied in, so the history
 // still makes sense after an account is deleted.
 model AccountEvent {
   id         String        @id @default(cuid())
@@ -162,6 +194,7 @@ model Property {
   propertyType String
   createdAt    DateTime @default(now())
   units        Unit[]
+  access       PropertyAccess[]
 }
 
 model Unit {
@@ -187,6 +220,7 @@ model Tenant {
   phone    String?
   leases   Lease[]
   requests MaintenanceRequest[]
+  addition TenantAddition?
 }
 
 model Lease {

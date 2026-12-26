@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { endLease, markPaymentPaid } from "../actions";
 import { MarkPaidForm } from "./mark-paid-form";
@@ -13,11 +13,11 @@ export default async function LeasePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireManager();
+  const mine = await requireManagerFilters();
   const { id } = await params;
 
   const lease = await prisma.lease.findUnique({
-    where: { id },
+    where: { ...mine.lease, id },
     include: {
       tenant: { include: { user: { select: { name: true, email: true } } } },
       unit: { include: { property: true } },

@@ -2,13 +2,14 @@ import Link from "next/link";
 import { FileTextIcon, PlusIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 
 export default async function LeasesPage() {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const leases = await prisma.lease.findMany({
+    where: mine.lease,
     orderBy: [{ status: "asc" }, { startDate: "desc" }],
     include: {
       tenant: { include: { user: { select: { name: true } } } },

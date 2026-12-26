@@ -1,13 +1,14 @@
 import { ImageIcon, WrenchIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusSelect } from "@/components/status-select";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 
 export default async function ManagerMaintenance() {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const requests = await prisma.maintenanceRequest.findMany({
+    where: mine.request,
     orderBy: { createdAt: "desc" },
     include: {
       tenant: { include: { user: { select: { name: true } } } },

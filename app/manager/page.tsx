@@ -2,12 +2,12 @@ import Link from "next/link";
 import { AlertIcon, ArrowRightIcon, BuildingIcon, DoorOpenIcon, HomeIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { requireManager } from "@/lib/authz";
+import { requireManager, requireManagerFilters } from "@/lib/authz";
 import { getDashboardStats } from "@/lib/dashboard";
 
 export default async function ManagerDashboard() {
   const session = await requireManager();
-  const stats = await getDashboardStats();
+  const stats = await getDashboardStats(await requireManagerFilters());
   const totalUnits = stats.occupiedUnits + stats.vacantUnits;
   const occupancy = totalUnits ? Math.round((stats.occupiedUnits / totalUnits) * 100) : 0;
   const firstName = session.user.name?.split(" ")[0];

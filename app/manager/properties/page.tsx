@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { BuildingIcon, PlusIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 
 export default async function PropertiesPage() {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const properties = await prisma.property.findMany({
+    where: mine.property,
     orderBy: { name: "asc" },
     include: { units: { select: { status: true } } },
   });
@@ -30,7 +31,11 @@ export default async function PropertiesPage() {
             <BuildingIcon className="size-5" />
           </span>
           <p className="font-medium text-foreground">No properties yet</p>
-          <p>Add your first property to start tracking units and leases.</p>
+          <p>
+            {mine.limited
+              ? "You haven't been given any properties. Ask an admin for access, or add one yourself."
+              : "Add your first property to start tracking units and leases."}
+          </p>
           <Link href="/manager/properties/new" className="btn btn-primary btn-sm mt-1">
             <PlusIcon className="size-3.5" /> Add property
           </Link>

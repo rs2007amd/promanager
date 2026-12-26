@@ -39,7 +39,7 @@ describe.skipIf(!process.env.CI)("accounts (database)", () => {
 
   it("adds a manager with a working password and records who did it", async () => {
     const email = `${randomUUID()}@${domain}`;
-    const input = { name: "Mo", email, actorEmail: "boss@x.test" };
+    const input = { name: "Mo", email, actorEmail: "boss@x.test", propertyIds: null };
     const password = await createManager(input);
     const user = await prisma.user.findUniqueOrThrow({ where: { email }, include: { events: true } });
     expect(user.role).toBe("MANAGER");

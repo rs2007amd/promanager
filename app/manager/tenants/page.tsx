@@ -2,18 +2,19 @@ import Link from "next/link";
 import { PlusIcon, UsersIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/status-badge";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 
 export default async function TenantsPage() {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const tenants = await prisma.tenant.findMany({
+    where: mine.tenant,
     orderBy: { user: { name: "asc" } },
     include: {
       user: { select: { name: true, email: true } },
       leases: {
-        where: { status: "ACTIVE" },
+        where: { ...mine.lease, status: "ACTIVE" },
         include: { unit: { include: { property: { select: { name: true } } } } },
       },
     },
@@ -75,7 +76,7 @@ export default async function TenantsPage() {
                       {lease ? (
                         `${lease.unit.property.name}, ${lease.unit.unitNumber}`
                       ) : (
-                        <Badge>No active lease</Badge>
+                        <Badge>{mine.limited ? "None at your properties" : "No active lease"}</Badge>
                       )}
                     </td>
                   </tr>
