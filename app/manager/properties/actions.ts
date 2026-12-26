@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
-import { shareProperty } from "@/lib/property-access";
+import { removeManager, shareProperty, tablesMissing, type RemoveResult } from "@/lib/property-access";
 import { propertySchema, unitSchema } from "@/lib/validation/property";
 import { managerSchema } from "@/lib/validation/tenant-lease";
 
@@ -53,9 +53,13 @@ export async function createProperty(
   const parsed = propertySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
 
-  const property = await prisma.property.create({
-    // A manager limited to certain properties also gets the ones they add
-    data: { ...parsed.data, ...(mine.limited && { access: { create: { userId: mine.userId } } }) },
+  const by = { create: { userId: mine.userId } };
+  // A manager limited to certain properties also gets the ones they add
+  const data = { ...parsed.data, ...(mine.limited && { access: by }) };
+  const property = await prisma.property.create({ data: { ...data, creator: by } }).catch((error) => {
+    // Before the migration has run there is nowhere to note who created it
+    if (!tablesMissing(error)) throw error;
+    return prisma.property.create({ data });
   });
   refresh();
   redirect(`/manager/properties/${property.id}`);
@@ -127,6 +131,23 @@ export async function sharePropertyWithManager(
 
   refresh(id);
   return { ok: true, message: `Shared with ${email}. They can see it now.` };
+}
+
+const removeMessages: Record<Exclude<RemoveResult, "ok">, string> = {
+  not_found: "Property not found.",
+  not_creator: "Only the manager who created this property can remove managers.",
+  self: "You can't remove yourself.",
+  has_all: "This manager has all properties. Ask an admin to change that.",
+  not_shared: "This manager no longer has this property. Reload the page.",
+};
+
+export async function removeManagerFromProperty(id: string, managerId: string, _prev: FormState): Promise<FormState> {
+  const mine = await requireManagerFilters();
+  const result = await removeManager({ actorId: mine.userId, propertyId: String(id), managerId: String(managerId) });
+  if (result !== "ok") return { error: removeMessages[result] };
+
+  refresh(id);
+  return { ok: true };
 }
 
 // ---------- Units ----------

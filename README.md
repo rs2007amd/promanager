@@ -122,7 +122,8 @@ Never commit `.env`. Only `.env.example` (with empty values) belongs in Git.
   filters from `requireManagerFilters`, which also decide which tenants they see. A
   limited manager can't change a tenant who leases at someone else's property.
 - A manager can share a property they have with another active manager account. It is
-  recorded in the account history, and only an admin can remove it.
+  recorded in the account history. The manager who created the property, or an admin,
+  can remove it again. Admins can set the creator on the admin Properties page.
 - Payment amounts always come from the database, never from the client.
 - Card details never touch this server (Stripe-hosted checkout).
 

@@ -60,6 +60,7 @@ model User {
   managerLimit      ManagerLimit?
   propertyAccess    PropertyAccess[]
   tenantsAdded      TenantAddition[]
+  propertiesCreated PropertyCreator[]
 }
 
 // A manager who may only work with certain properties, listed in
@@ -77,6 +78,17 @@ model PropertyAccess {
 
   @@id([userId, propertyId])
   @@index([propertyId])
+}
+
+// The manager who created a property, who may remove managers it was shared
+// with. Older properties have none until an admin chooses one.
+model PropertyCreator {
+  propertyId String   @id
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // Which manager added a tenant, so they can find them before the first lease
@@ -195,6 +207,7 @@ model Property {
   createdAt    DateTime @default(now())
   units        Unit[]
   access       PropertyAccess[]
+  creator      PropertyCreator?
 }
 
 model Unit {

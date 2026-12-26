@@ -150,7 +150,7 @@ export async function getPropertyManagers(propertyId: string) {
 export type ShareResult = "ok" | "not_found" | "no_manager" | "already";
 
 // Lets a manager give another manager a property they have themselves, and
-// records who did it. Only an admin can take it away again.
+// records who did it. The property's creator or an admin can take it away again.
 export async function shareProperty(input: { actorId: string; propertyId: string; email: string }): Promise<ShareResult> {
   const { actorId, propertyId, email } = input;
   const mine = await getManagerFilters(actorId);
@@ -184,4 +184,111 @@ export async function shareProperty(input: { actorId: string; propertyId: string
     });
     return "ok";
   });
+}
+
+// Who created a property, or null if nobody is recorded
+export async function getPropertyCreator(propertyId: string): Promise<string | null> {
+  try {
+    return (await prisma.propertyCreator.findUnique({ where: { propertyId } }))?.userId ?? null;
+  } catch (error) {
+    if (tablesMissing(error)) return null;
+    throw error;
+  }
+}
+
+export type RemoveResult = "ok" | "not_found" | "not_creator" | "self" | "has_all" | "not_shared";
+
+// Lets the manager who created a property take it back from another manager
+export async function removeManager(input: {
+  actorId: string;
+  propertyId: string;
+  managerId: string;
+}): Promise<RemoveResult> {
+  const { actorId, propertyId, managerId } = input;
+  const mine = await getManagerFilters(actorId);
+
+  return prisma.$transaction(async (tx) => {
+    // Takes turns with an admin or manager changing the same manager
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${managerId} FOR UPDATE`;
+    const property = await tx.property.findFirst({
+      where: { ...mine.property, id: propertyId },
+      select: { name: true, creator: { select: { userId: true } } },
+    });
+    if (!property) return "not_found";
+    if (property.creator?.userId !== actorId) return "not_creator";
+    if (managerId === actorId) return "self";
+
+    // An admin gave them every property, so only an admin can change that
+    const manager = await tx.user.findUnique({ where: { id: managerId }, select: { email: true, role: true, managerLimit: true } });
+    if (manager?.role === "MANAGER" && !manager.managerLimit) return "has_all";
+    const removed = await tx.propertyAccess.deleteMany({ where: { userId: managerId, propertyId } });
+    if (!manager || removed.count === 0) return "not_shared";
+
+    const actor = await tx.user.findUniqueOrThrow({ where: { id: actorId }, select: { email: true } });
+    await tx.accountEvent.create({
+      data: {
+        action: "ACCESS_CHANGED",
+        userId: managerId,
+        userEmail: manager.email,
+        actorEmail: actor.email,
+        reason: `Removed ${property.name}, by the manager who created it`,
+      },
+    });
+    return "ok";
+  });
+}
+
+export type CreatorResult = "ok" | "not_found" | "not_admin" | "no_manager" | "unchanged" | "not_ready";
+
+// Lets an admin record who created a property, for ones added before that was
+// kept or when someone else takes over. They get the property if they don't
+// have it. `managerId` null means nobody, so only admins can remove managers.
+export async function setPropertyCreator(input: {
+  actorId: string;
+  propertyId: string;
+  managerId: string | null;
+}): Promise<CreatorResult> {
+  const { actorId, propertyId, managerId } = input;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (managerId) await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${managerId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "Property" WHERE "id" = ${propertyId} FOR UPDATE`;
+      const select = { id: true, email: true, role: true, accountState: { select: { disabledAt: true } }, managerLimit: true } as const;
+      const actor = await tx.user.findUnique({ where: { id: actorId }, select });
+      if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
+      const property = await tx.property.findUnique({
+        where: { id: propertyId },
+        select: { name: true, creator: { select: { user: { select: { id: true, email: true } } } } },
+      });
+      if (!property) return "not_found";
+      const before = property.creator?.user ?? null;
+      if ((before?.id ?? null) === managerId) return "unchanged";
+
+      const record = (user: { id: string; email: string }, reason: string) =>
+        tx.accountEvent.create({
+          data: { action: "ACCESS_CHANGED", userId: user.id, userEmail: user.email, actorEmail: actor.email, reason },
+        });
+
+      if (managerId) {
+        const manager = await tx.user.findUnique({ where: { id: managerId }, select });
+        if (manager?.role !== "MANAGER" || manager.accountState?.disabledAt) return "no_manager";
+        await tx.propertyCreator.upsert({
+          where: { propertyId },
+          create: { propertyId, userId: managerId },
+          update: { userId: managerId },
+        });
+        if (manager.managerLimit) {
+          await tx.propertyAccess.createMany({ data: { userId: managerId, propertyId }, skipDuplicates: true });
+        }
+        await record(manager, `Now the creator of ${property.name}`);
+      } else {
+        await tx.propertyCreator.delete({ where: { propertyId } });
+      }
+      if (before) await record(before, `No longer the creator of ${property.name}`);
+      return "ok";
+    });
+  } catch (error) {
+    if (tablesMissing(error)) return "not_ready";
+    throw error;
+  }
 }
