@@ -34,7 +34,11 @@ function checkArea(req: SignedInRequest) {
 }
 
 const withSession = auth((req) => {
-  if (maintenanceOn() && req.auth?.user.role !== "ADMIN") return maintenancePage();
+  const role = req.auth?.user.role;
+  if (maintenanceOn() && role !== "ADMIN") {
+    // Someone halfway through two-step login may be an admin
+    return maintenancePage({ signInLink: !role || role === "TWO_STEP_PENDING" });
+  }
   return checkArea(req);
 }) as unknown as (req: NextRequest, event: NextFetchEvent) => Promise<Response>;
 
@@ -47,7 +51,7 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
     } catch (error) {
       // For example when the database is what's being worked on
       console.error("Could not check who is signed in during maintenance", error);
-      return maintenancePage();
+      return maintenancePage({ signInLink: true });
     }
   }
   // Other pages look up the session themselves if they need it
