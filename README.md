@@ -85,8 +85,8 @@ maintenance, back soon" (status 503). Still working:
 
 - the Stripe webhook (`/api/webhooks/stripe`) and the scheduled jobs (`/api/cron`),
   which also means reminder emails still go out
-- signing in, at `/login` or the "Admin sign in" link shown to anyone not signed in. Admins can use the admin area;
-  managers and tenants who sign in still get the maintenance page
+- signing in, for admins who go to `/login` themselves. No page mentions this. Admins can use the admin area;
+  managers and tenants who sign in still get the maintenance page, with a button to sign out
 
 To turn it on in Vercel:
 
