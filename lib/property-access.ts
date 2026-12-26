@@ -132,3 +132,56 @@ export async function setManagerProperties(input: {
     throw error;
   }
 }
+
+// Everyone who can work with a property, for its page
+export async function getPropertyManagers(propertyId: string) {
+  const managers = await prisma.user.findMany({
+    where: {
+      role: "MANAGER",
+      NOT: { accountState: { disabledAt: { not: null } } },
+      OR: [{ managerLimit: null }, { propertyAccess: { some: { propertyId } } }],
+    },
+    select: { id: true, name: true, managerLimit: true },
+    orderBy: { name: "asc" },
+  });
+  return managers.map((m) => ({ id: m.id, name: m.name, hasAll: !m.managerLimit }));
+}
+
+export type ShareResult = "ok" | "not_found" | "no_manager" | "already";
+
+// Lets a manager give another manager a property they have themselves, and
+// records who did it. Only an admin can take it away again.
+export async function shareProperty(input: { actorId: string; propertyId: string; email: string }): Promise<ShareResult> {
+  const { actorId, propertyId, email } = input;
+  const mine = await getManagerFilters(actorId);
+
+  return prisma.$transaction(async (tx) => {
+    // Takes turns with an admin changing the same manager
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "email" = ${email} FOR UPDATE`;
+    const property = await tx.property.findFirst({ where: { ...mine.property, id: propertyId }, select: { name: true } });
+    if (!property) return "not_found";
+
+    const manager = await tx.user.findUnique({
+      where: { email },
+      select: { id: true, role: true, accountState: { select: { disabledAt: true } }, managerLimit: true },
+    });
+    // One answer for all of these, so this can't be used to look up tenants
+    if (manager?.role !== "MANAGER" || manager.accountState?.disabledAt) return "no_manager";
+
+    const access = { userId: manager.id, propertyId };
+    if (!manager.managerLimit || (await tx.propertyAccess.count({ where: access })) > 0) return "already";
+    await tx.propertyAccess.create({ data: access });
+
+    const actor = await tx.user.findUniqueOrThrow({ where: { id: actorId }, select: { email: true } });
+    await tx.accountEvent.create({
+      data: {
+        action: "ACCESS_CHANGED",
+        userId: manager.id,
+        userEmail: email,
+        actorEmail: actor.email,
+        reason: `Added ${property.name}, shared by a manager`,
+      },
+    });
+    return "ok";
+  });
+}
