@@ -32,15 +32,11 @@ describe("maintenance mode on", () => {
     expect(await isMaintenance(await open("/tenant/maintenance", "POST"))).toBe(true);
   });
 
-  it("offers the sign-in link only to people who still have to sign in", async () => {
-    const link = async (role: string | null) => {
+  it("doesn't hint that admins can get in", async () => {
+    for (const role of [null, "TWO_STEP_PENDING", "MANAGER", "TENANT"]) {
       visitor.role = role;
-      return (await (await open("/"))!.text()).includes('href="/login"');
-    };
-    expect(await link(null)).toBe(true);
-    expect(await link("TWO_STEP_PENDING")).toBe(true);
-    expect(await link("MANAGER")).toBe(false);
-    expect(await link("TENANT")).toBe(false);
+      expect(await (await open("/"))!.text()).not.toMatch(/admin|sign in|login/i);
+    }
   });
 
   it("lets admins in, but still only to their own area", async () => {

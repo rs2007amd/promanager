@@ -88,7 +88,7 @@ export default async function LoginPage({
 
           {maintenanceOn() && (
             <p role="status" className="alert alert-info">
-              PropManager is down for maintenance. Only admins can use the site for now.
+              PropManager is down for maintenance, back soon.
             </p>
           )}
 
