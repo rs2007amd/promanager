@@ -5,8 +5,10 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
-import { createUnit, deleteProperty, updateProperty } from "../actions";
+import { getPropertyManagers } from "@/lib/property-access";
+import { createUnit, deleteProperty, sharePropertyWithManager, updateProperty } from "../actions";
 import { PropertyForm } from "../property-form";
+import { ShareForm } from "../share-form";
 import { UnitForm } from "../unit-form";
 
 export default async function PropertyPage({
@@ -22,6 +24,7 @@ export default async function PropertyPage({
     include: { units: { orderBy: { unitNumber: "asc" } } },
   });
   if (!property) notFound();
+  const managers = await getPropertyManagers(id);
 
   return (
     <main className="page">
@@ -97,6 +100,27 @@ export default async function PropertyPage({
                 propertyType: property.propertyType,
               }}
             />
+          </section>
+
+          <section className="card space-y-4">
+            <h2 className="section-title">Share with another manager</h2>
+            <div className="text-sm">
+              <p className="text-muted">Managers who have this property:</p>
+              <ul className="mt-1 space-y-0.5">
+                {managers.map((m) => (
+                  <li key={m.id} className="break-words">
+                    <span className="font-medium">{m.name}</span>
+                    {m.id === mine.userId && " (you)"}
+                    {m.hasAll && <span className="text-muted">, has all properties</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <p className="text-sm text-muted">
+              They can see and change everything here: units, tenants, leases, rent and maintenance. They need a manager
+              account already. Only an admin can remove them later.
+            </p>
+            <ShareForm action={sharePropertyWithManager.bind(null, property.id)} />
           </section>
 
           <section className="card-danger space-y-3">

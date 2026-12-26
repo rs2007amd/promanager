@@ -7,7 +7,9 @@ import { z } from "zod";
 import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
+import { shareProperty } from "@/lib/property-access";
 import { propertySchema, unitSchema } from "@/lib/validation/property";
+import { managerSchema } from "@/lib/validation/tenant-lease";
 
 function toValues(formData: FormData) {
   const values: Record<string, string> = {};
@@ -100,6 +102,31 @@ export async function deleteProperty(id: string, _prev: FormState): Promise<Form
   await prisma.property.delete({ where: { id } });
   refresh();
   redirect("/manager/properties");
+}
+
+export async function sharePropertyWithManager(
+  id: string,
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const mine = await requireManagerFilters();
+
+  const parsed = managerSchema.pick({ email: true }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(formData, parsed.error);
+
+  const { email } = parsed.data;
+  const result = await shareProperty({ actorId: mine.userId, propertyId: String(id), email });
+  if (result === "not_found") return { error: "Property not found." };
+  if (result !== "ok") {
+    const text =
+      result === "already"
+        ? "This manager already has this property."
+        : "No active manager account uses this email. Ask an admin to add them first.";
+    return { error: "Please fix the highlighted fields.", fieldErrors: { email: [text] }, values: toValues(formData) };
+  }
+
+  refresh(id);
+  return { ok: true, message: `Shared with ${email}. They can see it now.` };
 }
 
 // ---------- Units ----------

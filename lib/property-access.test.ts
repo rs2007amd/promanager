@@ -9,6 +9,7 @@ import {
   createUnit,
   deleteProperty,
   deleteUnit,
+  sharePropertyWithManager,
   updateProperty,
   updateUnit,
 } from "@/app/manager/properties/actions";
@@ -18,7 +19,7 @@ import { updateRequestStatus } from "@/app/tenant/maintenance/actions";
 import { getDashboardStats } from "./dashboard";
 import { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
-import { getManagerFilters, getManagerProperties, setManagerProperties } from "./property-access";
+import { getManagerFilters, getManagerProperties, getPropertyManagers, setManagerProperties } from "./property-access";
 
 const signedIn = vi.hoisted(() => ({ id: "", role: "MANAGER" }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { ...signedIn } }) }));
@@ -250,6 +251,48 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
     expect((await getManagerProperties(limited))!.sort()).toEqual([id, mine.id, theirs.id].sort());
     await limit(limited, [mine.id], [mine.id, theirs.id, id]);
     expect(await getManagerProperties(limited)).toEqual([mine.id]);
+  });
+
+  it("lets a manager share a property they have, only with an active manager", async () => {
+    const receiver = await addUser("MANAGER");
+    await limit(receiver, []);
+    const emailOf = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id } })).email;
+    const share = (propertyId: string, email: string) => sharePropertyWithManager(propertyId, {}, form({ email }));
+    const email = await emailOf(receiver);
+
+    // Not someone else's property, and nothing is given
+    expect(await share(theirs.id, email)).toEqual({ error: "Property not found." });
+    expect(await getManagerProperties(receiver)).toEqual([]);
+
+    // Unknown, a tenant, an admin and a disabled manager all get the same answer
+    const off = await addUser("MANAGER");
+    await limit(off, []);
+    await prisma.accountState.create({ data: { userId: off, disabledAt: new Date() } });
+    const refused = [`nobody@${tag}.test`, await emailOf((await addTenant()).userId), await emailOf(admin), await emailOf(off)];
+    for (const e of refused) {
+      expect((await share(mine.id, e)).fieldErrors?.email).toEqual([expect.stringContaining("No active manager account")]);
+    }
+    expect(await getManagerProperties(off)).toEqual([]);
+    for (const id of [limited, unlimited]) {
+      expect((await share(mine.id, await emailOf(id))).fieldErrors?.email).toEqual([expect.stringContaining("already has")]);
+    }
+    expect(await getManagerProperties(unlimited)).toBeNull();
+
+    expect(await share(mine.id, ` ${email.toUpperCase()} `)).toMatchObject({ ok: true });
+    expect(await getManagerProperties(receiver)).toEqual([mine.id]);
+    const names = (await getPropertyManagers(mine.id)).map((m) => m.id);
+    expect(names).toEqual(expect.arrayContaining([limited, receiver, unlimited]));
+    expect(names).not.toContain(other);
+    expect(names).not.toContain(off);
+    const event = await prisma.accountEvent.findFirst({ where: { userId: receiver }, orderBy: { createdAt: "desc" } });
+    expect(event).toMatchObject({ action: "ACCESS_CHANGED", actorEmail: await emailOf(limited), reason: `Added Mine ${tag}, shared by a manager` });
+
+    // Two people sharing at once gives it once; an admin can take it away
+    await limit(receiver, [], [mine.id]);
+    const twice = await Promise.all([share(mine.id, email), share(mine.id, email)]);
+    expect(twice.filter((r) => r.ok)).toHaveLength(1);
+    await limit(receiver, [], [mine.id]);
+    expect(await getManagerProperties(receiver)).toEqual([]);
   });
 
   it("lets only an admin change access, and records it", async () => {
