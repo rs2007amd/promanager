@@ -1,10 +1,17 @@
+import type { Session } from "next-auth";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { auth } from "@/auth";
-import { NextResponse } from "next/server";
+import { maintenanceOn, maintenancePage, openDuringMaintenance } from "@/lib/maintenance";
 import { homeFor } from "@/lib/roles";
 
-export const proxy = auth((req) => {
+const inArea = (path: string) => /^\/(admin|manager|tenant)(\/|$)/.test(path);
+
+type SignedInRequest = NextRequest & { auth: Session | null };
+
+function checkArea(req: SignedInRequest) {
   const session = req.auth;
   const path = req.nextUrl.pathname;
+  if (!inArea(path)) return;
 
   if (!session) {
     // Remember where they were going so login can send them back
@@ -24,8 +31,31 @@ export const proxy = auth((req) => {
   if (path !== home && !path.startsWith(`${home}/`)) {
     return NextResponse.redirect(new URL(home, req.nextUrl));
   }
-});
+}
+
+const withSession = auth((req) => {
+  if (maintenanceOn() && req.auth?.user.role !== "ADMIN") return maintenancePage();
+  return checkArea(req);
+}) as unknown as (req: NextRequest, event: NextFetchEvent) => Promise<Response>;
+
+export async function proxy(req: NextRequest, event: NextFetchEvent) {
+  const path = req.nextUrl.pathname;
+  if (maintenanceOn()) {
+    if (openDuringMaintenance(path)) return;
+    try {
+      return await withSession(req, event);
+    } catch (error) {
+      // For example when the database is what's being worked on
+      console.error("Could not check who is signed in during maintenance", error);
+      return maintenancePage();
+    }
+  }
+  // Other pages look up the session themselves if they need it
+  if (inArea(path)) return withSession(req, event);
+}
 
 export const config = {
-  matcher: ["/admin/:path*", "/manager/:path*", "/tenant/:path*"],
+  // Everything except the app's own files, and the Stripe webhook and scheduled
+  // jobs, which have to keep working during maintenance
+  matcher: ["/((?!_next/static/|_next/image|favicon\\.ico$|api/webhooks/stripe$|api/cron/).*)"],
 };
