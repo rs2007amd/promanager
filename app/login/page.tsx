@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CheckIcon, LogoIcon } from "@/components/icons";
 import { isLoginLinkEnabled } from "@/lib/login-link";
+import { maintenanceOn } from "@/lib/maintenance";
 import { turnstileSiteKey } from "@/lib/turnstile";
 import { LoginForm } from "./login-form";
 
@@ -84,6 +85,12 @@ export default async function LoginPage({
               <p className="text-sm text-muted">Sign in to your PropManager account to continue.</p>
             </div>
           </div>
+
+          {maintenanceOn() && (
+            <p role="status" className="alert alert-info">
+              PropManager is down for maintenance. Only admins can use the site for now.
+            </p>
+          )}
 
           <LoginForm
             devAccounts={devAccounts}

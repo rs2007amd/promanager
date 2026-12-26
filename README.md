@@ -73,9 +73,29 @@ Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token for photo uploads |
 | `CRON_SECRET` | Protects the scheduled jobs (rent, lease expiry, reminders). Required, at least 16 characters; without it every cron request is refused |
+| `MAINTENANCE_MODE` | `true` turns maintenance mode on (see below). Anything else, or not set, is off |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile keys for the bot check on sign-in. Off unless both are set. In Vercel, set them for Production only: preview URLs aren't on the widget's hostname list, so sign-in would fail there |
 
 Never commit `.env`. Only `.env.example` (with empty values) belongs in Git.
+
+## Maintenance mode
+
+While `MAINTENANCE_MODE` is exactly `true`, every page shows "PropManager is down for
+maintenance, back soon" (status 503). Still working:
+
+- the Stripe webhook (`/api/webhooks/stripe`) and the scheduled jobs (`/api/cron`),
+  which also means reminder emails still go out
+- signing in, at `/login` or the "Admin sign in" link. Admins can use the admin area;
+  managers and tenants who sign in still get the maintenance page
+
+To turn it on in Vercel:
+
+1. Project > Settings > Environment Variables: add `MAINTENANCE_MODE` with the value
+   `true` for Production only.
+2. Deployments > the current production deployment > Redeploy. Vercel only applies
+   changed variables to new deployments, so nothing happens until this finishes.
+
+To turn it off, delete the variable (or set it to `false`) and redeploy again.
 
 ## Scripts
 
