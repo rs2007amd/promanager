@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActionButton } from "@/components/action-button";
 import { DeleteButton } from "@/components/delete-button";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
-import { getPropertyManagers } from "@/lib/property-access";
-import { createUnit, deleteProperty, sharePropertyWithManager, updateProperty } from "../actions";
+import { getPropertyCreator, getPropertyManagers } from "@/lib/property-access";
+import { createUnit, deleteProperty, removeManagerFromProperty, sharePropertyWithManager, updateProperty } from "../actions";
 import { PropertyForm } from "../property-form";
 import { ShareForm } from "../share-form";
 import { UnitForm } from "../unit-form";
@@ -24,7 +25,8 @@ export default async function PropertyPage({
     include: { units: { orderBy: { unitNumber: "asc" } } },
   });
   if (!property) notFound();
-  const managers = await getPropertyManagers(id);
+  const [managers, creatorId] = await Promise.all([getPropertyManagers(id), getPropertyCreator(id)]);
+  const isCreator = creatorId === mine.userId;
 
   return (
     <main className="page">
@@ -106,19 +108,30 @@ export default async function PropertyPage({
             <h2 className="section-title">Share with another manager</h2>
             <div className="text-sm">
               <p className="text-muted">Managers who have this property:</p>
-              <ul className="mt-1 space-y-0.5">
+              <ul className="mt-1 space-y-2">
                 {managers.map((m) => (
-                  <li key={m.id} className="break-words">
-                    <span className="font-medium">{m.name}</span>
-                    {m.id === mine.userId && " (you)"}
-                    {m.hasAll && <span className="text-muted">, has all properties</span>}
+                  <li key={m.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 break-words">
+                      <span className="font-medium">{m.name}</span>
+                      {m.id === mine.userId && " (you)"}
+                      {m.id === creatorId && <span className="text-muted">, creator</span>}
+                      {m.hasAll && <span className="text-muted">, has all properties</span>}
+                    </span>
+                    {isCreator && m.id !== mine.userId && !m.hasAll && (
+                      <ActionButton
+                        action={removeManagerFromProperty.bind(null, property.id, m.id)}
+                        label="Remove"
+                        confirmMessage={`Remove ${m.name} from this property? They will no longer see it or its leases, rent and maintenance.`}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>
             </div>
             <p className="text-sm text-muted">
               They can see and change everything here: units, tenants, leases, rent and maintenance. They need a manager
-              account already. Only an admin can remove them later.
+              account already. Only {isCreator ? "you" : "the manager who created this property"} or an admin can remove
+              them later.
             </p>
             <ShareForm action={sharePropertyWithManager.bind(null, property.id)} />
           </section>

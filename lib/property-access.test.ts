@@ -3,12 +3,14 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { addManager, changeProperties } from "@/app/admin/accounts/actions";
+import { changeCreator } from "@/app/admin/properties/actions";
 import { createLease, endLease, markPaymentPaid } from "@/app/manager/leases/actions";
 import {
   createProperty,
   createUnit,
   deleteProperty,
   deleteUnit,
+  removeManagerFromProperty,
   sharePropertyWithManager,
   updateProperty,
   updateUnit,
@@ -19,7 +21,7 @@ import { updateRequestStatus } from "@/app/tenant/maintenance/actions";
 import { getDashboardStats } from "./dashboard";
 import { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
-import { getManagerFilters, getManagerProperties, getPropertyManagers, setManagerProperties } from "./property-access";
+import { getManagerFilters, getManagerProperties, getPropertyCreator, getPropertyManagers, setManagerProperties } from "./property-access";
 
 const signedIn = vi.hoisted(() => ({ id: "", role: "MANAGER" }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { ...signedIn } }) }));
@@ -293,6 +295,68 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
     expect(twice.filter((r) => r.ok)).toHaveLength(1);
     await limit(receiver, [], [mine.id]);
     expect(await getManagerProperties(receiver)).toEqual([]);
+  });
+
+  it("lets only the creator remove a manager from their property", async () => {
+    const values = { name: `Created ${tag}`, address: "3 Main", city: "Town", state: "AL", zip: "36104", propertyType: "House" };
+    await expect(createProperty({}, form(values))).rejects.toThrow("redirect");
+    const { id } = await prisma.property.findFirstOrThrow({ where: { name: values.name } });
+    expect(await getPropertyCreator(id)).toBe(limited);
+    const [helper, second] = [await addUser("MANAGER"), await addUser("MANAGER")];
+    await limit(helper, [id]);
+    await limit(second, [id]);
+    const error = (text: string) => ({ error: expect.stringContaining(text) });
+
+    // Someone it was shared with can't remove anyone, nor can someone without it
+    as(helper);
+    expect(await removeManagerFromProperty(id, second, {})).toEqual(error("Only the manager who created"));
+    expect(await removeManagerFromProperty(id, limited, {})).toEqual(error("Only the manager who created"));
+    as(other);
+    expect(await removeManagerFromProperty(id, second, {})).toEqual(error("not found"));
+    expect(await getManagerProperties(second)).toEqual([id]);
+
+    as(limited);
+    expect(await removeManagerFromProperty(id, limited, {})).toEqual(error("yourself"));
+    expect(await removeManagerFromProperty(id, unlimited, {})).toEqual(error("all properties"));
+    expect(await getManagerProperties(unlimited)).toBeNull();
+    expect(await removeManagerFromProperty(mine.id, second, {})).toEqual(error("Only the manager who created"));
+    expect(await removeManagerFromProperty(id, second, {})).toEqual({ ok: true });
+    expect(await getManagerProperties(second)).toEqual([]);
+    expect(await getManagerProperties(helper)).toEqual([id]);
+    expect(await removeManagerFromProperty(id, second, {})).toEqual(error("no longer has"));
+    const event = await prisma.accountEvent.findFirst({ where: { userId: second }, orderBy: { createdAt: "desc" } });
+    expect(event).toMatchObject({ action: "ACCESS_CHANGED", reason: `Removed Created ${tag}, by the manager who created it` });
+
+    // A creator who lost the property can't manage it any more
+    await limit(limited, [mine.id], [mine.id, id]);
+    expect(await removeManagerFromProperty(id, helper, {})).toEqual(error("not found"));
+    expect(await getManagerProperties(helper)).toEqual([id]);
+  });
+
+  it("lets an admin set the creator of an older property", async () => {
+    const manager = await addUser("MANAGER");
+    await limit(manager, []);
+    const set = (managerId: string) => changeCreator(theirs.id, {}, form({ managerId }));
+    expect(await getPropertyCreator(theirs.id)).toBeNull();
+    await expect(set(manager)).rejects.toThrow("Forbidden");
+
+    as(admin, "ADMIN");
+    expect(await changeCreator(theirs.id, {}, form({}))).toMatchObject({ error: expect.any(String) });
+    const off = await addUser("MANAGER");
+    await prisma.accountState.create({ data: { userId: off, disabledAt: new Date() } });
+    for (const id of ["nobody", admin, off]) expect(await set(id)).toEqual({ error: "Choose an active manager." });
+    expect(await getPropertyCreator(theirs.id)).toBeNull();
+
+    expect(await set(manager)).toEqual({ ok: true });
+    expect(await getPropertyCreator(theirs.id)).toBe(manager);
+    expect(await getManagerProperties(manager)).toEqual([theirs.id]);
+    expect(await set(manager)).toEqual({ error: "Nothing to change." });
+    expect(await set(unlimited)).toEqual({ ok: true });
+    expect(await getManagerProperties(unlimited)).toBeNull();
+    expect(await set("")).toEqual({ ok: true });
+    expect(await getPropertyCreator(theirs.id)).toBeNull();
+    const events = await prisma.accountEvent.findMany({ where: { userId: manager }, orderBy: { createdAt: "asc" } });
+    expect(events.map((e) => e.reason)).toEqual(["No properties", `Now the creator of Theirs ${tag}`, `No longer the creator of Theirs ${tag}`]);
   });
 
   it("lets only an admin change access, and records it", async () => {
