@@ -6,11 +6,13 @@ import { requireAdmin } from "@/lib/authz";
 import { canBeUnused, toUsage, usageSelect } from "@/lib/disable-unused";
 import { disableDate } from "@/lib/inactivity";
 import { prisma } from "@/lib/prisma";
+import { getManagerProperties } from "@/lib/property-access";
 import { roleLabels } from "@/lib/roles";
 import { formatDateTime, formatLastActive } from "../../format";
 import { HistoryList } from "../../history-list";
-import { changeAccount } from "../actions";
+import { changeAccount, changeProperties } from "../actions";
 import { ChangeAccountForm } from "../change-account-form";
+import { ChangePropertiesForm } from "../change-properties-form";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -38,6 +40,15 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   const unused = await prisma.user.findFirst({ where: { AND: [canBeUnused, { id }] }, select: usageSelect });
   const disablesOn = unused && disableDate(toUsage(unused));
 
+  const isManager = user.role === "MANAGER";
+  // Names only; admins don't see leases or payments
+  const [properties, access] = isManager
+    ? await Promise.all([
+        prisma.property.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+        getManagerProperties(id),
+      ])
+    : [[], null];
+
   const disabledAt = user.accountState?.disabledAt;
   const hasLease = !!user.tenant?.leases.length;
 
@@ -62,6 +73,16 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
               {user.tenant && <Detail label="Active or upcoming lease">{hasLease ? "Yes" : "No"}</Detail>}
             </dl>
           </section>
+          {isManager && (
+            <section className="card space-y-4">
+              <h2 className="section-title">Properties</h2>
+              <ChangePropertiesForm
+                action={changeProperties.bind(null, user.id)}
+                properties={properties}
+                current={access}
+              />
+            </section>
+          )}
           <section className="space-y-4">
             <h2 className="section-title">History</h2>
             <HistoryList events={user.events} />

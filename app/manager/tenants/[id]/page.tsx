@@ -5,7 +5,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { ArrowRightIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { deleteTenant, resetTenantPassword, updateTenant } from "../actions";
 import { TenantForm } from "../tenant-form";
@@ -15,20 +15,23 @@ export default async function TenantPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireManager();
+  const mine = await requireManagerFilters();
   const { id } = await params;
 
   const tenant = await prisma.tenant.findUnique({
-    where: { id },
+    where: { ...mine.tenant, id },
     include: {
       user: { select: { name: true, email: true } },
       leases: {
+        where: mine.lease,
         orderBy: { startDate: "desc" },
         include: { unit: { include: { property: { select: { name: true } } } } },
       },
     },
   });
   if (!tenant) notFound();
+  // Not while they lease at a property this manager doesn't have
+  const canEdit = (await prisma.tenant.count({ where: { ...mine.editableTenant, id } })) > 0;
 
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
@@ -45,15 +48,22 @@ export default async function TenantPage({
         <div className="space-y-8 lg:col-span-3">
           <section className="card space-y-4">
             <h2 className="section-title">Details</h2>
-            <TenantForm
-              action={updateTenant.bind(null, tenant.id)}
-              submitLabel="Save changes"
-              defaults={{
-                name: tenant.user.name,
-                email: tenant.user.email,
-                phone: tenant.phone ?? "",
-              }}
-            />
+            {canEdit ? (
+              <TenantForm
+                action={updateTenant.bind(null, tenant.id)}
+                submitLabel="Save changes"
+                defaults={{
+                  name: tenant.user.name,
+                  email: tenant.user.email,
+                  phone: tenant.phone ?? "",
+                }}
+              />
+            ) : (
+              <p className="text-sm text-muted">
+                This tenant now leases at a property you don&rsquo;t manage, so you can&rsquo;t change their details or
+                login. The leases below stay on record.
+              </p>
+            )}
           </section>
 
           <section className="space-y-4">
@@ -88,30 +98,32 @@ export default async function TenantPage({
           </section>
         </div>
 
-        <aside className="space-y-8 lg:col-span-2">
-          <section className="card space-y-3">
-            <h2 className="section-title">Login</h2>
-            <p className="text-sm text-muted">
-              Tenants can change their password themselves, or use &ldquo;Forgot password?&rdquo; when signing in. If
-              they can&rsquo;t, reset it here and share the new temporary password.
-            </p>
-            <ActionButton
-              action={resetTenantPassword.bind(null, tenant.id)}
-              label="Reset password"
-              confirmMessage="Reset this tenant's password? Their current password will stop working and they are signed out on every device."
-            />
-          </section>
+        {canEdit && (
+          <aside className="space-y-8 lg:col-span-2">
+            <section className="card space-y-3">
+              <h2 className="section-title">Login</h2>
+              <p className="text-sm text-muted">
+                Tenants can change their password themselves, or use &ldquo;Forgot password?&rdquo; when signing in. If
+                they can&rsquo;t, reset it here and share the new temporary password.
+              </p>
+              <ActionButton
+                action={resetTenantPassword.bind(null, tenant.id)}
+                label="Reset password"
+                confirmMessage="Reset this tenant's password? Their current password will stop working and they are signed out on every device."
+              />
+            </section>
 
-          <section className="card-danger space-y-3">
-            <h2 className="section-title text-danger">Danger zone</h2>
-            <p className="text-sm text-muted">Deletes the tenant and their login. This cannot be undone.</p>
-            <DeleteButton
-              action={deleteTenant.bind(null, tenant.id)}
-              label="Delete tenant"
-              confirmMessage="Delete this tenant and their login? This cannot be undone."
-            />
-          </section>
-        </aside>
+            <section className="card-danger space-y-3">
+              <h2 className="section-title text-danger">Danger zone</h2>
+              <p className="text-sm text-muted">Deletes the tenant and their login. This cannot be undone.</p>
+              <DeleteButton
+                action={deleteTenant.bind(null, tenant.id)}
+                label="Delete tenant"
+                confirmMessage="Delete this tenant and their login? This cannot be undone."
+              />
+            </section>
+          </aside>
+        )}
       </div>
     </main>
   );

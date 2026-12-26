@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { DeleteButton } from "@/components/delete-button";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { deleteUnit, updateUnit } from "../../../actions";
 import { UnitForm } from "../../../unit-form";
@@ -12,11 +12,11 @@ export default async function EditUnitPage({
 }: {
   params: Promise<{ id: string; unitId: string }>;
 }) {
-  await requireManager();
+  const mine = await requireManagerFilters();
   const { id, unitId } = await params;
 
   const unit = await prisma.unit.findFirst({
-    where: { id: unitId, propertyId: id },
+    where: { ...mine.unit, id: unitId, propertyId: id },
     include: { property: { select: { name: true } } },
   });
   if (!unit) notFound();

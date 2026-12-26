@@ -1,13 +1,15 @@
 import { prisma } from "@/lib/prisma";
+import type { ManagerFilters } from "@/lib/property-access";
 
-export async function getDashboardStats() {
+export async function getDashboardStats(mine: ManagerFilters) {
   const [totalProperties, occupiedUnits, vacantUnits, overduePayments] =
     await Promise.all([
-      prisma.property.count(),
-      prisma.unit.count({ where: { status: "OCCUPIED" } }),
-      prisma.unit.count({ where: { status: "VACANT" } }),
+      prisma.property.count({ where: mine.property }),
+      prisma.unit.count({ where: { ...mine.unit, status: "OCCUPIED" } }),
+      prisma.unit.count({ where: { ...mine.unit, status: "VACANT" } }),
       prisma.payment.findMany({
         where: {
+          ...mine.payment,
           status: { in: ["PENDING", "FAILED"] },
           dueDate: { lt: new Date() },
         },

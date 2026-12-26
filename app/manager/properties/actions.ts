@@ -4,7 +4,7 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
 import { propertySchema, unitSchema } from "@/lib/validation/property";
@@ -46,12 +46,15 @@ export async function createProperty(
   _prev: FormState,
   formData: FormData
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const parsed = propertySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
 
-  const property = await prisma.property.create({ data: parsed.data });
+  const property = await prisma.property.create({
+    // A manager limited to certain properties also gets the ones they add
+    data: { ...parsed.data, ...(mine.limited && { access: { create: { userId: mine.userId } } }) },
+  });
   refresh();
   redirect(`/manager/properties/${property.id}`);
 }
@@ -61,12 +64,12 @@ export async function updateProperty(
   _prev: FormState,
   formData: FormData
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const parsed = propertySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
 
-  const exists = await prisma.property.findUnique({ where: { id }, select: { id: true } });
+  const exists = await prisma.property.findUnique({ where: { ...mine.property, id }, select: { id: true } });
   if (!exists) return { error: "Property not found." };
 
   await prisma.property.update({ where: { id }, data: parsed.data });
@@ -75,9 +78,9 @@ export async function updateProperty(
 }
 
 export async function deleteProperty(id: string, _prev: FormState): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
-  const exists = await prisma.property.findUnique({ where: { id }, select: { id: true } });
+  const exists = await prisma.property.findUnique({ where: { ...mine.property, id }, select: { id: true } });
   if (!exists) return { error: "Property not found." };
 
   // Units with leases or maintenance history must be kept for the records
@@ -106,13 +109,13 @@ export async function createUnit(
   _prev: FormState,
   formData: FormData
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const parsed = unitSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
 
   const property = await prisma.property.findUnique({
-    where: { id: propertyId },
+    where: { ...mine.property, id: propertyId },
     select: { id: true },
   });
   if (!property) return { error: "Property not found." };
@@ -133,13 +136,13 @@ export async function updateUnit(
   _prev: FormState,
   formData: FormData
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const parsed = unitSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
 
   const unit = await prisma.unit.findUnique({
-    where: { id: unitId },
+    where: { ...mine.unit, id: unitId },
     select: { propertyId: true },
   });
   if (!unit) return { error: "Unit not found." };
@@ -160,10 +163,10 @@ export async function deleteUnit(
   unitId: string,
   _prev: FormState
 ): Promise<FormState> {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const unit = await prisma.unit.findFirst({
-    where: { id: unitId, propertyId },
+    where: { ...mine.unit, id: unitId, propertyId },
     include: { _count: { select: { leases: true, requests: true } } },
   });
   if (!unit) return { error: "Unit not found." };

@@ -1,23 +1,23 @@
 import Link from "next/link";
 import { AlertIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { createLease } from "../actions";
 import { LeaseForm } from "../lease-form";
 
 export default async function NewLeasePage() {
-  await requireManager();
+  const mine = await requireManagerFilters();
 
   const [tenants, units] = await Promise.all([
     // Only tenants who don't already have an active lease
     prisma.tenant.findMany({
-      where: { leases: { none: { status: "ACTIVE" } } },
+      where: { AND: [mine.tenant, { leases: { none: { status: "ACTIVE" } } }] },
       orderBy: { user: { name: "asc" } },
       include: { user: { select: { name: true, email: true } } },
     }),
     prisma.unit.findMany({
-      where: { status: "VACANT" },
+      where: { ...mine.unit, status: "VACANT" },
       orderBy: [{ property: { name: "asc" } }, { unitNumber: "asc" }],
       include: { property: { select: { name: true } } },
     }),

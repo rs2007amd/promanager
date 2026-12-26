@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DeleteButton } from "@/components/delete-button";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { createUnit, deleteProperty, updateProperty } from "../actions";
 import { PropertyForm } from "../property-form";
@@ -14,11 +14,11 @@ export default async function PropertyPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireManager();
+  const mine = await requireManagerFilters();
   const { id } = await params;
 
   const property = await prisma.property.findUnique({
-    where: { id },
+    where: { ...mine.property, id },
     include: { units: { orderBy: { unitNumber: "asc" } } },
   });
   if (!property) notFound();
