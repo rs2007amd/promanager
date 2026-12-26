@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CheckIcon, LogoIcon } from "@/components/icons";
+import { AlertIcon, CheckIcon, LogoIcon } from "@/components/icons";
 import { isLoginLinkEnabled } from "@/lib/login-link";
 import { maintenanceOn } from "@/lib/maintenance";
 import { turnstileSiteKey } from "@/lib/turnstile";
@@ -87,8 +87,12 @@ export default async function LoginPage({
           </div>
 
           {maintenanceOn() && (
-            <p role="status" className="alert alert-info">
-              PropManager is down for maintenance, back soon.
+            <p
+              role="status"
+              className="flex items-center gap-4 rounded-2xl bg-red-600 p-5 text-xl leading-snug font-bold text-white shadow-lg shadow-red-600/30 sm:text-2xl"
+            >
+              <AlertIcon className="size-9 shrink-0" />
+              PropManager is down for maintenance, back soon
             </p>
           )}
 
