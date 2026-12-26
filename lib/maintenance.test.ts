@@ -35,8 +35,16 @@ describe("maintenance mode on", () => {
   it("doesn't hint that admins can get in", async () => {
     for (const role of [null, "TWO_STEP_PENDING", "MANAGER", "TENANT"]) {
       visitor.role = role;
-      expect(await (await open("/"))!.text()).not.toMatch(/admin|sign in|login/i);
+      expect(await (await open("/"))!.text()).not.toMatch(/admin|sign in/i);
     }
+  });
+
+  it("offers signing out only to people who are signed in", async () => {
+    for (const role of [null, "TWO_STEP_PENDING", "MANAGER", "TENANT"]) {
+      visitor.role = role;
+      expect((await (await open("/"))!.text()).includes("Sign out"), String(role)).toBe(role !== null);
+    }
+    expect(await open("/login/sign-out", "POST")).toBeUndefined();
   });
 
   it("lets admins in, but still only to their own area", async () => {

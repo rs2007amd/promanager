@@ -34,7 +34,7 @@ function checkArea(req: SignedInRequest) {
 }
 
 const withSession = auth((req) => {
-  if (maintenanceOn() && req.auth?.user.role !== "ADMIN") return maintenancePage();
+  if (maintenanceOn() && req.auth?.user.role !== "ADMIN") return maintenancePage({ signedIn: !!req.auth });
   return checkArea(req);
 }) as unknown as (req: NextRequest, event: NextFetchEvent) => Promise<Response>;
 
@@ -47,7 +47,7 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
     } catch (error) {
       // For example when the database is what's being worked on
       console.error("Could not check who is signed in during maintenance", error);
-      return maintenancePage();
+      return maintenancePage({ signedIn: false });
     }
   }
   // Other pages look up the session themselves if they need it
