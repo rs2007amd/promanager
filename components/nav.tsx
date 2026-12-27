@@ -11,11 +11,13 @@ function initials(name?: string | null) {
 
 export function Nav({
   title,
+  company,
   userName,
   roleLabel,
   links,
 }: {
   title: string;
+  company?: string;
   userName?: string | null;
   roleLabel?: string;
   links: NavLink[];
@@ -29,7 +31,14 @@ export function Nav({
           <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
             <LogoIcon className="size-4.5" />
           </span>
-          <span className="font-semibold tracking-tight">{title}</span>
+          <span className="min-w-0 leading-tight">
+            <span className="block font-semibold tracking-tight">{title}</span>
+            {company && (
+              <span title={company} className="block max-w-36 truncate text-xs text-muted sm:max-w-48 lg:max-w-40">
+                {company}
+              </span>
+            )}
+          </span>
         </Link>
 
         <div className="hidden lg:block lg:flex-1">

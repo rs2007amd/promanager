@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireAdmin } from "@/lib/authz";
@@ -35,7 +36,7 @@ export default async function CompaniesPage() {
     <main className="page">
       <PageHeader
         title="Companies"
-        description="Managers only see the properties, tenants, leases, payments and repairs of their own company. The owner is for your records and gives no extra access."
+        description="Managers only see the properties, tenants, leases, payments and repairs of their own company. A manager who owns a company always has all of its properties, and can invite and remove its managers."
       />
 
       <section className="card max-w-xl space-y-4">
@@ -54,6 +55,7 @@ export default async function CompaniesPage() {
             );
             const disabledAt = disabledCompanies.get(c.id);
             const added = addedBy.get(c.id);
+            const owner = people.find((p) => p.id === c.ownerId);
             return (
               <li key={c.id} className="card space-y-4">
                 <div>
@@ -74,6 +76,17 @@ export default async function CompaniesPage() {
                     {disabledAt && ` · Disabled ${formatDateTime(disabledAt)}`}
                   </p>
                 </div>
+                <Link href={`/admin/companies/${c.id}`} className="btn btn-secondary btn-sm">
+                  Managers and invitations
+                </Link>
+                {owner?.role !== "MANAGER" && (
+                  <p className="alert alert-info">
+                    {owner
+                      ? `The owner, ${owner.email}, is an admin account, which can't open the manager pages. `
+                      : "This company has no owner. "}
+                    To let someone run their own team, choose one of the company&apos;s managers as Owner and save.
+                  </p>
+                )}
                 <CompanyForm
                   action={updateCompany.bind(null, c.id)}
                   id={c.id}

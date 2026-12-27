@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
-import { getPropertyCreator, getPropertyManagers } from "@/lib/property-access";
+import { getPropertyCreator, getPropertyManagers, getShareChoices } from "@/lib/property-access";
 import { createUnit, deleteProperty, removeManagerFromProperty, sharePropertyWithManager, updateProperty } from "../actions";
 import { PropertyForm } from "../property-form";
 import { ShareForm } from "../share-form";
@@ -25,7 +25,11 @@ export default async function PropertyPage({
     include: { units: { orderBy: { unitNumber: "asc" } } },
   });
   if (!property) notFound();
-  const [managers, creatorId] = await Promise.all([getPropertyManagers(property), getPropertyCreator(id)]);
+  const [managers, creatorId, choices] = await Promise.all([
+    getPropertyManagers(property),
+    getPropertyCreator(id),
+    getShareChoices(property),
+  ]);
   const isCreator = creatorId === mine.userId;
 
   return (
@@ -129,11 +133,10 @@ export default async function PropertyPage({
               </ul>
             </div>
             <p className="text-sm text-muted">
-              They can see and change everything here: units, tenants, leases, rent and maintenance. They need a manager
-              account already. Only {isCreator ? "you" : "the manager who created this property"} or an admin can remove
+              They can see and change everything here: units, tenants, leases, rent and maintenance. Only {isCreator ? "you" : "the manager who created this property"} or an admin can remove
               them later.
             </p>
-            <ShareForm action={sharePropertyWithManager.bind(null, property.id)} />
+            <ShareForm action={sharePropertyWithManager.bind(null, property.id)} managers={choices} />
           </section>
 
           <section className="card-danger space-y-3">

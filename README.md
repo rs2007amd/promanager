@@ -43,7 +43,7 @@ Open http://localhost:3000.
 | Role | Email | Password |
 |---|---|---|
 | Admin | admin@example.com | ChangeMe123! |
-| Manager | manager@example.com | ChangeMe123! |
+| Manager and company owner | manager@example.com | ChangeMe123! |
 | Manager, Maple Court only | limited@example.com | ChangeMe123! |
 | Manager at a second company | riverside@example.com | ChangeMe123! |
 | Tenant | avery@example.com | ChangeMe123! |
@@ -131,10 +131,14 @@ Online rent all goes to the site's one Stripe account, so only companies with
 ## Companies
 
 - Admins add and rename companies on the admin Companies page, and choose the company when
-  they add a manager. The owner recorded there is for reference and gives no extra access.
+  they add a manager. A manager recorded there as the owner always has all of the company's properties.
 - Every manager and tenant account, and every property, belongs to one company for good.
   Units, leases, payments and requests get their company from the property. The database
   refuses to change it, and refuses a lease between two companies.
+- The owner invites and removes managers on the Team page. Admins can do it for any company, from the Companies page.
+  An invitation is an emailed link that works once, for 7 days. The account is made when they accept, in that company only.
+- A removed manager is signed out at once and can't sign in. Their account is kept and marked "Removed". The owner
+  can invite them again, and an admin can enable the account. An account an admin disabled can't be reopened by the owner.
 - An email can only have one account, so nobody can be in two companies.
 - An admin can disable a company. Its managers can't sign in, its tenants can look but not
   pay online or send requests, and rent charges and reminder emails stop. Leases still end on

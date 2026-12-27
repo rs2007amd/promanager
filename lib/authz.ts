@@ -17,6 +17,19 @@ export async function requireManagerFilters() {
   return getManagerFilters(session.user.id);
 }
 
+// For the header and the Team page. Whether they own it is read from the
+// database, like everything about a manager's company.
+export async function requireCompany() {
+  const { user } = await requireManager();
+  const row = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { company: { select: { id: true, name: true, ownerId: true } } },
+  });
+  if (!row?.company) throw new Error("Forbidden");
+  const { id, name, ownerId } = row.company;
+  return { user, company: { id, name }, isOwner: ownerId === user.id };
+}
+
 export async function requireAdmin() {
   const session = await auth();
   if (session?.user.role !== "ADMIN") throw new Error("Forbidden");

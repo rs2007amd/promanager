@@ -1,0 +1,5 @@
+-- AlterEnum
+ALTER TYPE "AccountAction" ADD VALUE 'INVITED';
+ALTER TYPE "AccountAction" ADD VALUE 'INVITE_CANCELLED';
+ALTER TYPE "AccountAction" ADD VALUE 'JOINED';
+ALTER TYPE "AccountAction" ADD VALUE 'REMOVED';

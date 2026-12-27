@@ -7,6 +7,10 @@ const verbs = {
   ENABLED: "enabled",
   ACCESS_CHANGED: "changed the properties of",
   TWO_STEP_RESET: "reset the two-step login of",
+  INVITED: "invited",
+  INVITE_CANCELLED: "cancelled the invitation of",
+  JOINED: "invited, and now joined:",
+  REMOVED: "removed",
 } satisfies Record<AccountEvent["action"], string>;
 
 const companyVerbs = {
@@ -19,6 +23,16 @@ const companyVerbs = {
 
 const companyDetails = { CREATED: "Reason", RENAMED: "Name", OWNER_CHANGED: "Owner", DISABLED: "Reason", ENABLED: "Reason" };
 
+// What the extra line of an account event is about. The others have a reason.
+const details: Partial<Record<AccountEvent["action"], string>> = {
+  CREATED: "Access",
+  ACCESS_CHANGED: "Access",
+  INVITED: "To",
+  INVITE_CANCELLED: "Company",
+  JOINED: "Company",
+  REMOVED: "Company",
+};
+
 const isAboutCompany = (e: AccountEvent | CompanyEvent): e is CompanyEvent => "companyName" in e;
 
 // What the list shows of either kind of event
@@ -28,7 +42,7 @@ const describe = (e: AccountEvent | CompanyEvent) =>
     : {
         verb: verbs[e.action],
         subject: e.userEmail,
-        label: e.action === "CREATED" || e.action === "ACCESS_CHANGED" ? "Access" : "Reason",
+        label: details[e.action] ?? "Reason",
         detail: e.reason,
       };
 

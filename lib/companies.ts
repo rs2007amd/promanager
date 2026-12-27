@@ -60,6 +60,19 @@ const canOwn = (companyId: string) =>
     NOT: { accountState: { disabledAt: { not: null } } },
   }) satisfies Prisma.UserWhereInput;
 
+// A manager who owns the company always has all of its properties
+async function giveAllProperties(tx: Tx, userId: string, actorEmail: string, companyName: string) {
+  // Takes turns with a change to their properties
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+  const { count } = await tx.managerLimit.deleteMany({ where: { userId } });
+  await tx.propertyAccess.deleteMany({ where: { userId } });
+  if (count === 0) return;
+  const { email } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+  await tx.accountEvent.create({
+    data: { action: "ACCESS_CHANGED", userId, userEmail: email, actorEmail, reason: `All properties, as the owner of ${companyName}` },
+  });
+}
+
 export function changeCompany(input: {
   actorId: string;
   id: string;
@@ -81,6 +94,8 @@ export function changeCompany(input: {
     if (ownerId && newOwner && !owner) return "bad_owner";
 
     const company = await tx.company.update({ where: { id }, data: { name, ownerId } });
+    if (newOwner && before.ownerId) await tx.invitation.deleteMany({ where: { companyId: id, invitedById: before.ownerId } });
+    if (newOwner && ownerId) await giveAllProperties(tx, ownerId, actorEmail, name);
     if (name !== before.name) await record(tx, company, "RENAMED", actorEmail, `Was ${before.name}`);
     if (newOwner) {
       const was = before.owner?.email ?? "not recorded";

@@ -22,6 +22,7 @@ const known: Record<string, { label: string; tone: Tone }> = {
   OPEN: { label: "Open", tone: "warning" },
   IN_PROGRESS: { label: "In progress", tone: "brand" },
   DISABLED: { label: "Disabled", tone: "danger" },
+  REMOVED: { label: "Removed", tone: "danger" },
   RESOLVED: { label: "Resolved", tone: "success" },
 };
 

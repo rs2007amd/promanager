@@ -30,6 +30,8 @@ import { clearAttempts, refundAttempt, takeAttempt } from "@/lib/rate-limit";
 import { pathAfterFirstStep, safeRedirectPath } from "@/lib/safe-redirect";
 import { TURNSTILE_FIELD, passesTurnstile } from "@/lib/turnstile";
 
+type AccountLink = Exclude<LinkKind, "invite">;
+
 const BOT_CHECK_FAILED = "We couldn't confirm you're not a bot. Please try again.";
 const ACCOUNT_DISABLED = "This account is turned off. Contact your property manager or administrator.";
 
@@ -83,7 +85,7 @@ export async function requestPasswordReset(_prev: LoginLinkState | undefined, fo
 
 // Emails a one-time link. The reply is the same whether or not the
 // address has an account, so the form can't be used to find out who does.
-async function requestLink(kind: LinkKind, formData: FormData): Promise<LoginLinkState> {
+async function requestLink(kind: AccountLink, formData: FormData): Promise<LoginLinkState> {
   // The page hides the option too; this stops direct calls to the action
   if (!isLoginLinkEnabled()) return { error: "Emailed links aren't available. Sign in with your password." };
   const parsed = emailSchema.safeParse(formData.get("email") ?? "");
@@ -106,7 +108,7 @@ async function requestLink(kind: LinkKind, formData: FormData): Promise<LoginLin
   return { sentTo: email };
 }
 
-async function sendLink(kind: LinkKind, email: string, callbackUrl: string | undefined) {
+async function sendLink(kind: AccountLink, email: string, callbackUrl: string | undefined) {
   const user = await prisma.user.findUnique({
     where: { email },
     select: { id: true, name: true },

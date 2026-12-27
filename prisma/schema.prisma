@@ -52,7 +52,8 @@ model Company {
   name           String           @unique
   // All online rent goes to the site's one Stripe account
   onlinePayments Boolean          @default(false)
-  // For the record only: owning a company gives no extra access
+  // A manager who owns the company always has all of its properties, and can
+  // invite and remove its managers. An admin can be recorded here as well.
   ownerId        String?
   owner          User?            @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   createdAt      DateTime         @default(now())
@@ -60,8 +61,36 @@ model Company {
   properties     Property[]
   disabled       DisabledCompany?
   events         CompanyEvent[]
+  invitations    Invitation[]
 
   @@index([ownerId])
+}
+
+// Someone asked by email to become a manager of a company. Gone once accepted
+// or cancelled. The account is only made when they accept.
+model Invitation {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  email         String
+  tokenHash     String   @unique
+  invitedById   String
+  invitedBy     User     @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  allProperties Boolean
+  propertyIds   String[] // if not all; checked against the company when accepted
+  createdAt     DateTime @default(now())
+  expiresAt     DateTime
+
+  @@unique([companyId, email])
+  @@index([invitedById])
+}
+
+// A manager taken out of their company. Their account is disabled as well,
+// which is what keeps them out; this says who may let them back in.
+model RemovedManager {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  removedAt DateTime @default(now())
 }
 
 // A row means the company is disabled. A table of its own, so sign-in keeps
@@ -119,6 +148,8 @@ model User {
   companyId         String?
   company           Company?           @relation(fields: [companyId], references: [id], onDelete: Restrict)
   companiesOwned    Company[]          @relation("CompanyOwner")
+  invitationsSent   Invitation[]
+  removedManager    RemovedManager?
 
   @@index([companyId])
 }
@@ -192,6 +223,10 @@ enum AccountAction {
   ENABLED
   ACCESS_CHANGED
   TWO_STEP_RESET
+  INVITED
+  INVITE_CANCELLED
+  JOINED
+  REMOVED
 }
 
 // Who added a manager, turned which account off or on, or changed which
