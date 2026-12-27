@@ -25,7 +25,7 @@ export default async function PropertyPage({
     include: { units: { orderBy: { unitNumber: "asc" } } },
   });
   if (!property) notFound();
-  const [managers, creatorId] = await Promise.all([getPropertyManagers(id), getPropertyCreator(id)]);
+  const [managers, creatorId] = await Promise.all([getPropertyManagers(property), getPropertyCreator(id)]);
   const isCreator = creatorId === mine.userId;
 
   return (

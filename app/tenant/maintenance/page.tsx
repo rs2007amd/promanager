@@ -44,7 +44,7 @@ export default async function TenantMaintenance() {
                 <p className="text-sm text-muted">{r.description}</p>
                 {r.photoUrl && (
                   <a
-                    href={r.photoUrl}
+                    href={`/api/photos/${r.id}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="link inline-flex items-center gap-1.5 text-sm"

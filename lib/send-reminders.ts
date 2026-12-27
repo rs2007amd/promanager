@@ -14,14 +14,14 @@ const fmtMonth = (d: Date) =>
 
 // Emails tenants about rent that is coming due, due today, or overdue.
 // Safe to run repeatedly: each kind of reminder is sent once per charge.
-export async function sendReminders(now = new Date()) {
+export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereInput = {}) {
   const today = startOfDayUtc(now);
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
   const payments = await prisma.payment.findMany({
     where: {
       status: { in: ["PENDING", "FAILED"] },
-      lease: { status: "ACTIVE" },
+      lease: { status: "ACTIVE", unit: { property: { company: only } } },
       // Wide enough for every reminder kind (3 days ahead to 14 days back)
       dueDate: {
         gte: new Date(today.getTime() - 14 * DAY_MS),
@@ -33,7 +33,11 @@ export async function sendReminders(now = new Date()) {
       lease: {
         include: {
           tenant: { include: { user: { select: { name: true, email: true } } } },
-          unit: { include: { property: { select: { name: true } } } },
+          unit: {
+            include: {
+              property: { select: { name: true, company: { select: { name: true, onlinePayments: true } } } },
+            },
+          },
         },
       },
     },
@@ -59,7 +63,10 @@ export async function sendReminders(now = new Date()) {
         result.alreadySent++;
         continue;
       }
-      throw e;
+      // One charge's problem must not stop the others
+      console.error("Reminder could not be started for", payment.id, e);
+      result.failed++;
+      continue;
     }
 
     const { tenant, unit } = payment.lease;
@@ -71,6 +78,8 @@ export async function sendReminders(now = new Date()) {
       dueDateLabel: fmtDate(payment.dueDate),
       unitLabel: `${unit.property.name}, Unit ${unit.unitNumber}`,
       payUrl: `${baseUrl}/tenant/payments`,
+      companyName: unit.property.company.name,
+      payOnline: unit.property.company.onlinePayments,
     });
 
     try {

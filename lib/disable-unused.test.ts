@@ -4,6 +4,7 @@ import { getAccount, setAccountDisabled } from "./accounts";
 import { AUTOMATIC_ACTOR, disableIfStillUnused, disableUnused } from "./disable-unused";
 import { prisma } from "./prisma";
 import type { Role } from "./roles";
+import { testCompany } from "./test-company";
 
 const { sendEmail } = vi.hoisted(() => ({ sendEmail: vi.fn() }));
 vi.mock("./email", () => ({ sendEmail }));
@@ -21,6 +22,7 @@ describe.skipIf(!process.env.CI)("disableUnused (database)", () => {
       await prisma.user.create({
         data: {
           name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash: "x", role, createdAt: start,
+          companyId: await testCompany(domain, role),
           accountState: { create: { lastActiveAt: start } },
           ...(role === "TENANT" && { tenant: { create: {} } }),
         },
@@ -29,7 +31,7 @@ describe.skipIf(!process.env.CI)("disableUnused (database)", () => {
   let propertyId = "";
   let admin = "";
   const addLease = async (userId: string, status: "ACTIVE" | "PENDING" | "ENDED", payment?: "PENDING" | "PAID") => {
-    propertyId ||= (await prisma.property.create({ data: { name: domain, address: "x", city: "x", state: "x", zip: "x", propertyType: "APARTMENT" } })).id;
+    propertyId ||= (await prisma.property.create({ data: { name: domain, address: "x", city: "x", state: "x", zip: "x", propertyType: "APARTMENT", companyId: (await testCompany(domain))! } })).id;
     const unit = await prisma.unit.create({ data: { propertyId, unitNumber: randomUUID(), bedrooms: 1, bathrooms: 1, monthlyRent: 1 } });
     const tenant = await prisma.tenant.findUniqueOrThrow({ where: { userId } });
     await prisma.lease.create({
@@ -49,6 +51,7 @@ describe.skipIf(!process.env.CI)("disableUnused (database)", () => {
     await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: domain } } });
     await prisma.tenant.deleteMany({ where: { user: { email: { endsWith: domain } } } });
     await prisma.user.deleteMany({ where: { email: { endsWith: domain } } });
+    await prisma.company.deleteMany({ where: { name: domain } });
   };
 
   beforeEach(async () => {

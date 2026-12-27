@@ -50,6 +50,8 @@ describe("buildReminderEmail", () => {
     dueDateLabel: "Nov 16, 2026",
     unitLabel: "Oak Street Apartments, Unit 1A",
     payUrl: "https://example.com/tenant/payments",
+    companyName: "Oak & Co",
+    payOnline: true,
   };
 
   it("writes a friendly heads-up with the amount and link", () => {
@@ -57,6 +59,16 @@ describe("buildReminderEmail", () => {
     expect(email.subject).toContain("$850.00");
     expect(email.subject).toContain("Nov 16, 2026");
     expect(email.text).toContain("https://example.com/tenant/payments");
+  });
+
+  it("names the company, and offers to pay online only if it takes that", () => {
+    const online = buildReminderEmail({ ...base, kind: "ON_DUE" });
+    expect(online.text).toContain("Oak & Co");
+    expect(online.html).toContain("Oak &amp; Co");
+    expect(online.text).toContain("Pay online");
+    const byHand = buildReminderEmail({ ...base, kind: "ON_DUE", payOnline: false });
+    expect(byHand.text + byHand.html).not.toContain("Pay online");
+    expect(byHand.text).toContain(base.payUrl);
   });
 
   it("uses different wording for each kind", () => {

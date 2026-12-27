@@ -1,15 +1,14 @@
 "use server";
 
-import { put } from "@vercel/blob";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { RequestStatus } from "@/lib/generated/prisma/enums";
 import { auth } from "@/auth";
+import { PHOTO_TYPES, photosReady, savePhoto } from "@/lib/photos";
 import { prisma } from "@/lib/prisma";
 import { requireManagerFilters } from "@/lib/authz";
 
 const MAX_BYTES = 4 * 1024 * 1024; // Vercel caps request bodies at ~4.5 MB
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 const schema = z.object({
   title: z.string().trim().min(3).max(120),
@@ -45,18 +44,16 @@ export async function submitMaintenanceRequest(
   let photoUrl: string | undefined;
   const file = formData.get("photo");
   if (file instanceof File && file.size > 0) {
-    if (!ALLOWED_TYPES.includes(file.type)) {
+    if (!PHOTO_TYPES.includes(file.type)) {
       return { error: "Photo must be a JPG, PNG, or WebP image." };
     }
     if (file.size > MAX_BYTES) {
       return { error: "Photo must be under 4 MB." };
     }
-    const ext = file.type.split("/")[1];
-    // Random filename, so the original name is never trusted or exposed
-    const blob = await put(`maintenance/${crypto.randomUUID()}.${ext}`, file, {
-      access: "public",
-    });
-    photoUrl = blob.url;
+    if (!photosReady()) {
+      return { error: "Photos can't be uploaded right now. Please send your request without one." };
+    }
+    photoUrl = await savePhoto(file, file.type);
   }
 
   await prisma.maintenanceRequest.create({

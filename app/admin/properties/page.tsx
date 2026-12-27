@@ -13,10 +13,13 @@ export default async function AdminPropertiesPage() {
 
   // Names only; admins don't see leases or payments
   const [properties, managers, creators] = await Promise.all([
-    prisma.property.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.property.findMany({
+      select: { id: true, name: true, companyId: true, company: { select: { name: true } } },
+      orderBy: [{ company: { name: "asc" } }, { name: "asc" }],
+    }),
     prisma.user.findMany({
       where: { role: "MANAGER" },
-      select: { id: true, name: true, email: true, accountState: { select: { disabledAt: true } } },
+      select: { id: true, name: true, email: true, companyId: true, accountState: { select: { disabledAt: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.propertyCreator.findMany().catch((error) => {
@@ -41,13 +44,16 @@ export default async function AdminPropertiesPage() {
             const current = creatorOf.get(p.id) ?? "";
             return (
               <li key={p.id} className="card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-4">
-                <span className="min-w-0 break-words font-medium">{p.name}</span>
+                <span className="min-w-0 break-words">
+                  <span className="block font-medium">{p.name}</span>
+                  <span className="block text-xs text-muted">{p.company.name}</span>
+                </span>
                 <CreatorForm
                   action={changeCreator.bind(null, p.id)}
                   property={p.name}
                   current={current}
                   managers={managers
-                    .filter((m) => !m.accountState?.disabledAt || m.id === current)
+                    .filter((m) => m.companyId === p.companyId && (!m.accountState?.disabledAt || m.id === current))
                     .map((m) => ({
                       id: m.id,
                       label: `${m.name} (${m.email})${m.accountState?.disabledAt ? ", disabled" : ""}`,

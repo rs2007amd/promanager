@@ -9,7 +9,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const ended = await expireLeases();
+  const leases = await expireLeases();
 
   // Daily tidy-up of old sign-in counters; never fails the lease job
   try {
@@ -26,5 +26,5 @@ export async function GET(req: Request) {
     console.error("Unused accounts could not be checked", error);
   }
 
-  return NextResponse.json({ ended, unused });
+  return NextResponse.json({ ...leases, unused });
 }

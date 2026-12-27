@@ -29,6 +29,8 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
       role: true,
       createdAt: true,
       accountState: true,
+      companyId: true,
+      company: { select: { name: true } },
       events: { orderBy: { createdAt: "desc" }, take: 20 },
       // Only whether there is one; admins don't see lease details
       tenant: { select: { leases: { where: { status: { in: ["ACTIVE", "PENDING"] } }, select: { id: true }, take: 1 } } },
@@ -42,9 +44,13 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
 
   const isManager = user.role === "MANAGER";
   // Names only; admins don't see leases or payments
-  const [properties, access] = isManager
+  const [properties, access] = isManager && user.companyId
     ? await Promise.all([
-        prisma.property.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+        prisma.property.findMany({
+          where: { companyId: user.companyId },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
         getManagerProperties(id),
       ])
     : [[], null];
@@ -66,6 +72,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           <section className="card">
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
               <Detail label="Role">{roleLabels[user.role]}</Detail>
+              {user.company && <Detail label="Company">{user.company.name}</Detail>}
               <Detail label="Last active">{formatLastActive(user.accountState?.lastActiveAt)}</Detail>
               <Detail label="Created">{formatDateTime(user.createdAt)}</Detail>
               {disabledAt && <Detail label="Disabled">{formatDateTime(disabledAt)}</Detail>}

@@ -1,0 +1,456 @@
+import { randomUUID } from "node:crypto";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { addManager, changeProperties } from "@/app/admin/accounts/actions";
+import { createCompany, updateCompany } from "@/app/admin/companies/actions";
+import { changeCreator } from "@/app/admin/properties/actions";
+import { GET as getPhoto } from "@/app/api/photos/[id]/route";
+import { createLease, endLease, markPaymentPaid } from "@/app/manager/leases/actions";
+import LeasePage from "@/app/manager/leases/[id]/page";
+import NewLeasePage from "@/app/manager/leases/new/page";
+import LeasesPage from "@/app/manager/leases/page";
+import ManagerMaintenance from "@/app/manager/maintenance/page";
+import ManagerDashboard from "@/app/manager/page";
+import {
+  createProperty,
+  createUnit,
+  deleteProperty,
+  deleteUnit,
+  removeManagerFromProperty,
+  sharePropertyWithManager,
+  updateProperty,
+  updateUnit,
+} from "@/app/manager/properties/actions";
+import PropertyPage from "@/app/manager/properties/[id]/page";
+import EditUnitPage from "@/app/manager/properties/[id]/units/[unitId]/page";
+import PropertiesPage from "@/app/manager/properties/page";
+import { createTenant, deleteTenant, resetTenantPassword, updateTenant } from "@/app/manager/tenants/actions";
+import TenantPage from "@/app/manager/tenants/[id]/page";
+import TenantsPage from "@/app/manager/tenants/page";
+import { createRentCheckout } from "@/app/tenant/actions";
+import { submitMaintenanceRequest, updateRequestStatus } from "@/app/tenant/maintenance/actions";
+import TenantPayments from "@/app/tenant/payments/page";
+import { expireLeases } from "./expire-leases";
+import { generateRent } from "./generate-rent";
+import { prisma } from "./prisma";
+import { getManagerProperties, getPropertyManagers } from "./property-access";
+import { sendReminders } from "./send-reminders";
+
+const { signedIn, blob, checkout, sendEmail } = vi.hoisted(() => ({
+  signedIn: { id: "", role: "MANAGER", name: "Pat" },
+  blob: { get: vi.fn(), put: vi.fn() },
+  checkout: vi.fn(),
+  sendEmail: vi.fn(),
+}));
+vi.mock("@/auth", () => ({ auth: async () => ({ user: { ...signedIn } }) }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`);
+  },
+  notFound: () => {
+    throw new Error("404");
+  },
+}));
+vi.mock("@vercel/blob", () => blob);
+vi.mock("./stripe", () => ({
+  getStripe: () => ({ checkout: { sessions: { create: checkout } } }),
+  closeCheckoutSession: async () => "closed",
+}));
+vi.mock("./email", () => ({ sendEmail }));
+
+const form = (values: Record<string, string | string[] | File>) => {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) for (const v of [value].flat()) data.append(key, v);
+  return data;
+};
+
+// Needs a real database, so it runs in CI, where a throwaway one is set up
+describe.skipIf(!process.env.CI)("two companies (database)", () => {
+  const tag = randomUUID().slice(0, 8);
+  const day = 24 * 60 * 60_000;
+  const now = new Date();
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const dateIn = (days: number) => new Date(Date.now() + days * day).toISOString().slice(0, 10);
+  const address = { address: "1 Main", city: "Town", state: "AL", zip: "36104", propertyType: "House" };
+
+  // A company with an unlimited and a limited manager, a property with a leased
+  // and a vacant unit, a tenant, a charge and a repair request with a photo
+  async function build(letter: string, onlinePayments: boolean) {
+    const name = `Co${letter} ${tag}`;
+    const company = await prisma.company.create({ data: { name, onlinePayments } });
+    const property = await prisma.property.create({
+      data: {
+        ...address,
+        name: `Place${letter} ${tag}`,
+        companyId: company.id,
+        units: {
+          create: ["1", "2"].map((unitNumber) => ({ unitNumber, bedrooms: 1, bathrooms: 1, monthlyRent: 500 })),
+        },
+      },
+      include: { units: { orderBy: { unitNumber: "asc" } } },
+    });
+    const user = (role: "MANAGER" | "TENANT", who: string, more = {}) =>
+      prisma.user.create({
+        data: { name: `${who}${letter} ${tag}`, email: `${who}${letter}@${tag}.test`.toLowerCase(), passwordHash: "x", role, companyId: company.id, ...more },
+      });
+    const all = await user("MANAGER", "All");
+    const limited = await user("MANAGER", "Limited", {
+      managerLimit: { create: {} },
+      propertyAccess: { create: { propertyId: property.id } },
+    });
+    const tenantUser = await user("TENANT", "Ten");
+    const tenant = await prisma.tenant.create({ data: { userId: tenantUser.id } });
+    const [leased, vacant] = property.units;
+    await prisma.unit.update({ where: { id: leased.id }, data: { status: "OCCUPIED" } });
+    const lease = await prisma.lease.create({
+      data: {
+        tenantId: tenant.id,
+        unitId: leased.id,
+        status: "ACTIVE",
+        startDate: new Date(Date.now() - 400 * day),
+        endDate: new Date(Date.now() + 90 * day),
+        rentAmount: 500,
+        securityDeposit: 0,
+        payments: { create: { amount: 500, periodMonth: new Date(0), dueDate: new Date(Date.now() - 5 * day) } },
+      },
+      include: { payments: true },
+    });
+    const request = await prisma.maintenanceRequest.create({
+      data: {
+        unitId: leased.id,
+        tenantId: tenant.id,
+        title: `Leak${letter} ${tag}`,
+        description: "Water on the floor",
+        photoUrl: `https://${letter}.private.blob.vercel-storage.com/maintenance/${letter}.png`,
+      },
+    });
+    return { letter, company, property, all, limited, tenantUser, tenant, leased, vacant, lease, payment: lease.payments[0], request };
+  }
+  type World = Awaited<ReturnType<typeof build>>;
+
+  let a: World, b: World, admin: string;
+  const as = (id: string, role = "MANAGER") => Object.assign(signedIn, { id, role });
+  const managersOf = (w: World) => [w.all.id, w.limited.id];
+  const photo = async (id: string) => (await getPhoto(new Request("http://x"), { params: Promise.resolve({ id }) })).status;
+  const show = async (page: Promise<ReactNode>) => renderToStaticMarkup(await page);
+
+  // Everything of a company that must not change
+  const snapshot = async (w: World) => ({
+    company: await prisma.company.findUnique({ where: { id: w.company.id } }),
+    places: await prisma.property.findMany({
+      where: { companyId: w.company.id },
+      orderBy: { id: "asc" },
+      include: {
+        creator: true,
+        access: { orderBy: { userId: "asc" } },
+        units: { orderBy: { id: "asc" }, include: { leases: { include: { payments: true } }, requests: true } },
+      },
+    }),
+    users: await prisma.user.findMany({
+      where: { companyId: w.company.id },
+      orderBy: { id: "asc" },
+      include: { tenant: true, managerLimit: true, propertyAccess: true },
+    }),
+  });
+
+  beforeAll(async () => {
+    vi.stubEnv("PRIVATE_BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_store_secret");
+    a = await build("A", true);
+    b = await build("B", false);
+    admin = (await prisma.user.create({ data: { name: "Admin", email: `admin@${tag}.test`, passwordHash: "x", role: "ADMIN" } })).id;
+  });
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    blob.get.mockReset().mockImplementation(async () => ({ statusCode: 200, stream: new Blob(["img"]).stream(), blob: { contentType: "image/png" } }));
+    blob.put.mockReset().mockResolvedValue({ url: "https://x.private.blob.vercel-storage.com/maintenance/new.png" });
+    checkout.mockReset().mockResolvedValue({ id: `cs_${randomUUID()}`, url: "https://stripe.test" });
+    sendEmail.mockReset().mockResolvedValue({ sent: true });
+  });
+
+  afterAll(async () => {
+    const property = { company: { name: { endsWith: tag } } };
+    await prisma.payment.deleteMany({ where: { lease: { unit: { property } } } });
+    await prisma.maintenanceRequest.deleteMany({ where: { unit: { property } } });
+    await prisma.lease.deleteMany({ where: { unit: { property } } });
+    await prisma.property.deleteMany({ where: property });
+    await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: `${tag}.test` } } });
+    await prisma.user.deleteMany({ where: { email: { endsWith: `${tag}.test` } } });
+    await prisma.company.deleteMany({ where: { name: { endsWith: tag } } });
+    vi.unstubAllEnvs();
+    await prisma.$disconnect();
+  });
+
+  it("refuses every manager action on another company, and changes nothing", async () => {
+    const place = { ...address, name: "Hacked" };
+    const unitValues = { unitNumber: "9", bedrooms: "1", bathrooms: "1", monthlyRent: "1" };
+    const terms = { startDate: dateIn(0), endDate: dateIn(90), rentAmount: "500", securityDeposit: "0", dueDay: "1" };
+    const notFound = { error: expect.stringContaining("not found") };
+    const freeTenant = async (w: World) => {
+      const user = await prisma.user.create({
+        data: { name: "Free", email: `${randomUUID()}@${tag}.test`, passwordHash: "x", companyId: w.company.id, tenant: { create: {} } },
+        include: { tenant: true },
+      });
+      return user.tenant!.id;
+    };
+    const free = { a: await freeTenant(a), b: await freeTenant(b) };
+
+    for (const [me, them, myTenant, theirTenant] of [[a, b, free.a, free.b], [b, a, free.b, free.a]] as const) {
+      const before = await snapshot(them);
+      for (const manager of managersOf(me)) {
+        as(manager);
+        expect(await updateProperty(them.property.id, {}, form(place))).toMatchObject(notFound);
+        expect(await deleteProperty(them.property.id, {})).toMatchObject(notFound);
+        expect(await sharePropertyWithManager(them.property.id, {}, form({ email: me.limited.email }))).toMatchObject(notFound);
+        expect(await removeManagerFromProperty(them.property.id, them.limited.id, {})).toMatchObject(notFound);
+        expect(await createUnit(them.property.id, {}, form(unitValues))).toMatchObject(notFound);
+        expect(await updateUnit(them.vacant.id, {}, form(unitValues))).toMatchObject(notFound);
+        expect(await deleteUnit(them.property.id, them.vacant.id, {})).toMatchObject(notFound);
+        // Their unit with my tenant, my unit with their tenant, and both theirs
+        for (const [tenantId, unitId] of [[myTenant, them.vacant.id], [theirTenant, me.vacant.id], [theirTenant, them.vacant.id]]) {
+          expect(await createLease({}, form({ ...terms, tenantId, unitId }))).toMatchObject(notFound);
+        }
+        expect(await endLease(them.lease.id, {})).toMatchObject(notFound);
+        expect(await markPaymentPaid(them.payment.id, {}, form({ method: "cash" }))).toMatchObject(notFound);
+        for (const id of [them.tenant.id, theirTenant]) {
+          expect(await updateTenant(id, {}, form({ name: "Bad", email: `bad@${tag}.test`, phone: "" }))).toMatchObject(notFound);
+          expect(await resetTenantPassword(id, {})).toMatchObject(notFound);
+          expect(await deleteTenant(id, {})).toMatchObject(notFound);
+        }
+        await expect(updateRequestStatus(them.request.id, "RESOLVED")).rejects.toThrow();
+        await expect(createRentCheckout(them.payment.id)).rejects.toThrow("Forbidden");
+        expect(checkout).not.toHaveBeenCalled();
+      }
+      expect(await snapshot(them)).toEqual(before);
+    }
+  });
+
+  it("answers 'not found' for another company's addresses, and opens their own", async () => {
+    const pages = (w: World) => [
+      () => PropertyPage({ params: Promise.resolve({ id: w.property.id }) }),
+      () => EditUnitPage({ params: Promise.resolve({ id: w.property.id, unitId: w.leased.id }) }),
+      () => TenantPage({ params: Promise.resolve({ id: w.tenant.id }) }),
+      () => LeasePage({ params: Promise.resolve({ id: w.lease.id }) }),
+    ];
+    for (const [me, them] of [[a, b], [b, a]]) {
+      for (const manager of managersOf(me)) {
+        as(manager);
+        for (const open of pages(them)) await expect(open()).rejects.toThrow("404");
+        // My property's address with their unit
+        await expect(EditUnitPage({ params: Promise.resolve({ id: me.property.id, unitId: them.leased.id }) })).rejects.toThrow("404");
+        for (const open of pages(me)) expect(await open()).toBeTruthy();
+      }
+    }
+  });
+
+  it("lists and counts only their own company", async () => {
+    for (const [me, them] of [[a, b], [b, a]]) {
+      for (const manager of managersOf(me)) {
+        as(manager);
+        for (const page of [ManagerDashboard, PropertiesPage, TenantsPage, LeasesPage, NewLeasePage, ManagerMaintenance]) {
+          const html = await show(page());
+          expect(html).not.toMatch(new RegExp(`(Place|Ten|Leak|All|Limited|Co)${them.letter} ${tag}`));
+          if (page !== NewLeasePage) expect(html).toMatch(new RegExp(`(Place|Ten|Leak)${me.letter} ${tag}`));
+        }
+        const names = (await getPropertyManagers(me.property)).map((m) => m.id);
+        expect(names.sort()).toEqual(managersOf(me).sort());
+      }
+    }
+  });
+
+  it("shares a property only inside the company, with the same answer as for an unknown email", async () => {
+    as(a.all.id);
+    const share = async (email: string) => (await sharePropertyWithManager(a.property.id, {}, form({ email }))).fieldErrors;
+    const unknown = await share(`nobody@${tag}.test`);
+    expect(unknown?.email).toEqual([expect.stringContaining("No active manager in your company")]);
+    for (const manager of [b.all, b.limited]) expect(await share(manager.email)).toEqual(unknown);
+    expect(await getManagerProperties(b.limited.id)).toEqual([b.property.id]);
+  });
+
+  it("still keeps the company apart if a manager was somehow given another company's property", async () => {
+    await prisma.propertyAccess.create({ data: { userId: b.limited.id, propertyId: a.property.id } });
+    as(b.limited.id);
+    await expect(PropertyPage({ params: Promise.resolve({ id: a.property.id }) })).rejects.toThrow("404");
+    await expect(LeasePage({ params: Promise.resolve({ id: a.lease.id }) })).rejects.toThrow("404");
+    expect(await photo(a.request.id)).toBe(404);
+    await prisma.propertyAccess.delete({ where: { userId_propertyId: { userId: b.limited.id, propertyId: a.property.id } } });
+  });
+
+  it("puts new properties and tenants in the manager's own company, whatever the form says", async () => {
+    as(b.all.id);
+    const name = `New ${tag}`;
+    await expect(createProperty({}, form({ ...address, name, companyId: a.company.id }))).rejects.toThrow("redirect");
+    expect(await prisma.property.findFirstOrThrow({ where: { name } })).toMatchObject({ companyId: b.company.id });
+    const email = `new@${tag}.test`;
+    expect(await createTenant({}, form({ name: "New", email, phone: "", companyId: a.company.id }))).toMatchObject({ ok: true });
+    expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({ companyId: b.company.id });
+    // Someone else's tenant can't be added a second time
+    expect((await createTenant({}, form({ name: "Ten", email: a.tenantUser.email, phone: "" }))).fieldErrors?.email).toBeTruthy();
+  });
+
+  it("shows a photo only to its company's managers and the tenant who sent it", async () => {
+    for (const [me, them] of [[a, b], [b, a]]) {
+      for (const manager of managersOf(me)) {
+        as(manager);
+        expect(await photo(me.request.id)).toBe(200);
+        blob.get.mockClear();
+        expect(await photo(them.request.id)).toBe(404);
+        expect(blob.get).not.toHaveBeenCalled();
+      }
+      as(me.tenantUser.id, "TENANT");
+      expect(await photo(me.request.id)).toBe(200);
+      expect(await photo(them.request.id)).toBe(404);
+    }
+    for (const role of ["ADMIN", "TWO_STEP_PENDING"]) {
+      as(role === "ADMIN" ? admin : a.all.id, role);
+      expect(await photo(a.request.id)).toBe(404);
+    }
+    as(a.all.id);
+    expect(await photo("nothing")).toBe(404);
+    // The page links to the check, never to the store
+    const html = await show(ManagerMaintenance());
+    expect(html).toContain(`/api/photos/${a.request.id}`);
+    expect(html).not.toContain("blob.vercel-storage.com");
+  });
+
+  it("stores new photos privately, and never in the public store instead", async () => {
+    as(a.tenantUser.id, "TENANT");
+    const send = () =>
+      submitMaintenanceRequest({}, form({ title: "Broken door", description: "It does not close", photo: new File(["img"], "me.png", { type: "image/png" }) }));
+    expect(await send()).toEqual({ ok: true });
+    expect(blob.put).toHaveBeenCalledWith(expect.stringMatching(/^maintenance\/[\w-]+\.png$/), expect.anything(), expect.objectContaining({ access: "private" }));
+
+    blob.put.mockClear();
+    vi.stubEnv("PRIVATE_BLOB_READ_WRITE_TOKEN", "");
+    expect(await send()).toMatchObject({ error: expect.stringContaining("Photos can't be uploaded") });
+    expect(blob.put).not.toHaveBeenCalled();
+    vi.stubEnv("PRIVATE_BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_store_secret");
+  });
+
+  it("takes rent online only for a company that has it, and tells Stripe which one", async () => {
+    as(b.tenantUser.id, "TENANT");
+    await expect(createRentCheckout(b.payment.id)).rejects.toThrow("not available");
+    await expect(createRentCheckout(a.payment.id)).rejects.toThrow("Forbidden");
+    expect(checkout).not.toHaveBeenCalled();
+    let html = await show(TenantPayments());
+    expect(html).not.toContain("Pay rent");
+    expect(html).toContain("pay your property manager directly");
+
+    as(a.tenantUser.id, "TENANT");
+    html = await show(TenantPayments());
+    expect(html).toContain("Pay rent");
+    await expect(createRentCheckout(a.payment.id)).rejects.toThrow("redirect https://stripe.test");
+    expect(checkout.mock.calls[0][0].metadata).toMatchObject({ paymentId: a.payment.id, companyId: a.company.id });
+  });
+
+  it("lets only admins add, rename and give an owner to a company", async () => {
+    as(a.all.id);
+    await expect(createCompany({}, form({ name: `Mine ${tag}` }))).rejects.toThrow("Forbidden");
+    await expect(updateCompany(a.company.id, {}, form({ name: "Mine", ownerId: "" }))).rejects.toThrow("Forbidden");
+
+    as(admin, "ADMIN");
+    const name = `Third ${tag}`;
+    expect(await createCompany({}, form({ name }))).toMatchObject({ ok: true });
+    const third = await prisma.company.findUniqueOrThrow({ where: { name } });
+    expect(third).toMatchObject({ onlinePayments: false, ownerId: null });
+    expect((await createCompany({}, form({ name: name.toUpperCase() }))).fieldErrors?.name).toBeTruthy();
+    expect((await createCompany({}, form({ name: " " }))).fieldErrors?.name).toBeTruthy();
+
+    const save = (ownerId: string, newName = name) => updateCompany(third.id, {}, form({ name: newName, ownerId }));
+    for (const bad of [a.all.id, a.tenantUser.id, "nobody"]) expect(await save(bad)).toMatchObject({ error: expect.stringContaining("Choose an admin") });
+    expect(await save("", a.company.name)).toMatchObject({ error: expect.stringContaining("already has this name") });
+    expect(await save(admin, `Renamed ${tag}`)).toEqual({ ok: true });
+    expect(await prisma.company.findUnique({ where: { id: third.id } })).toMatchObject({ name: `Renamed ${tag}`, ownerId: admin });
+    expect(await updateCompany(a.company.id, {}, form({ name: a.company.name, ownerId: a.all.id }))).toEqual({ ok: true });
+  });
+
+  it("keeps admins from mixing companies by mistake", async () => {
+    as(admin, "ADMIN");
+    const email = `added@${tag}.test`;
+    const values = { name: "Added", email, access: "selected", propertyId: [a.property.id, b.property.id] };
+    for (const companyId of ["", "nothing"]) {
+      expect((await addManager({}, form({ ...values, companyId }))).fieldErrors?.companyId).toBeTruthy();
+    }
+    expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+    expect(await addManager({}, form({ ...values, companyId: b.company.id }))).toMatchObject({ ok: true });
+    const added = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(added.companyId).toBe(b.company.id);
+    expect(await getManagerProperties(added.id)).toEqual([b.property.id]);
+
+    await changeProperties(added.id, {}, form({ access: "selected", propertyId: [a.property.id], shown: [a.property.id, b.property.id] }));
+    expect(await getManagerProperties(added.id)).toEqual([]);
+    expect(await changeCreator(a.property.id, {}, form({ managerId: b.all.id }))).toEqual({ error: "Choose an active manager." });
+    await prisma.user.delete({ where: { id: added.id } });
+  });
+
+  it("has a database that refuses mixed records by itself", async () => {
+    const terms = { startDate: now, endDate: now, rentAmount: 1, securityDeposit: 0 };
+    await expect(prisma.lease.create({ data: { ...terms, tenantId: a.tenant.id, unitId: b.vacant.id } })).rejects.toThrow("different companies");
+    await expect(prisma.lease.update({ where: { id: a.lease.id }, data: { unitId: b.vacant.id } })).rejects.toThrow("different companies");
+    await expect(prisma.user.update({ where: { id: a.all.id }, data: { companyId: b.company.id } })).rejects.toThrow("can't be changed");
+    await expect(prisma.property.update({ where: { id: a.property.id }, data: { companyId: b.company.id } })).rejects.toThrow("can't be changed");
+    for (const [role, companyId] of [["MANAGER", null], ["TENANT", null], ["ADMIN", a.company.id]] as const) {
+      const email = `${randomUUID()}@${tag}.test`;
+      await expect(prisma.user.create({ data: { name: "X", email, passwordHash: "x", role, companyId } })).rejects.toThrow();
+    }
+    await expect(prisma.company.delete({ where: { id: a.company.id } })).rejects.toThrow();
+  });
+
+  it("runs the scheduled jobs for every company, even when one has a problem", async () => {
+    // Only this test's companies, as other tests share the database
+    const only = { name: { endsWith: tag } };
+
+    // Rent for both
+    await generateRent(now, only);
+    const charge = (w: World) => prisma.payment.count({ where: { leaseId: w.lease.id, periodMonth: month } });
+    expect([await charge(a), await charge(b)]).toEqual([1, 1]);
+    await prisma.payment.deleteMany({ where: { leaseId: { in: [a.lease.id, b.lease.id] }, periodMonth: month } });
+
+    // A problem with A's rent doesn't stop B's
+    const findMany = prisma.lease.findMany.bind(prisma.lease);
+    const spy = vi.spyOn(prisma.lease, "findMany").mockImplementation(((args: Parameters<typeof findMany>[0]) => {
+      if (JSON.stringify(args).includes(a.company.id)) throw new Error("A is broken");
+      return findMany(args);
+    }) as never);
+    expect((await generateRent(now, only)).failed).toBe(1);
+    spy.mockRestore();
+    expect([await charge(a), await charge(b)]).toEqual([0, 1]);
+    await prisma.payment.deleteMany({ where: { leaseId: b.lease.id, periodMonth: month } });
+
+    // Reminders name the right company, and one failing email doesn't stop the rest
+    const dueAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    await prisma.payment.updateMany({ where: { id: { in: [a.payment.id, b.payment.id] } }, data: { dueDate: dueAt } });
+    sendEmail.mockImplementation(async ({ to }: { to: string }) => {
+      if (to === a.tenantUser.email) throw new Error("bounced");
+      return { sent: true };
+    });
+    await sendReminders(now, only);
+    const mail = (w: World) => sendEmail.mock.calls.map(([m]) => m).find((m) => m.to === w.tenantUser.email);
+    expect(mail(a).text).toContain(a.company.name);
+    expect(mail(a).text).toContain("Pay online");
+    expect(mail(b).text).toContain(b.company.name);
+    expect(mail(b).text).not.toContain("Pay online");
+    expect(await prisma.reminderLog.count({ where: { paymentId: b.payment.id } })).toBe(1);
+
+    // Both leases run out; ending A's fails once
+    await prisma.lease.updateMany({ where: { id: { in: [a.lease.id, b.lease.id] } }, data: { endDate: new Date(Date.now() - 2 * day) } });
+    const transaction = prisma.$transaction.bind(prisma);
+    let first = true;
+    const broken = vi.spyOn(prisma, "$transaction").mockImplementation(((...args: Parameters<typeof transaction>) => {
+      if (first) {
+        first = false;
+        return Promise.reject(new Error("broken"));
+      }
+      return transaction(...args);
+    }) as never);
+    expect(await expireLeases(now, only)).toEqual({ ended: 1, failed: 1 });
+    broken.mockRestore();
+    expect(await expireLeases(now, only)).toEqual({ ended: 1, failed: 0 });
+    for (const w of [a, b]) {
+      expect(await prisma.lease.findUnique({ where: { id: w.lease.id } })).toMatchObject({ status: "ENDED" });
+      expect(await prisma.unit.findUnique({ where: { id: w.leased.id } })).toMatchObject({ status: "VACANT" });
+    }
+  });
+});

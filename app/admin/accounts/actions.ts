@@ -44,6 +44,12 @@ export async function addManager(_prev: FormState, formData: FormData): Promise<
   const parsed = managerSchema.safeParse(values);
   if (!parsed.success) return refuse(z.flattenError(parsed.error).fieldErrors);
 
+  const company = await prisma.company.findUnique({
+    where: { id: String(formData.get("companyId") ?? "") },
+    select: { id: true, name: true },
+  });
+  if (!company) return refuse({ companyId: ["Choose a company"] });
+
   const propertyIds = readAccess(formData);
   if (propertyIds === undefined) return { error: "Choose which properties they can work with.", values };
 
@@ -51,7 +57,7 @@ export async function addManager(_prev: FormState, formData: FormData): Promise<
   const actor = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { email: true } });
   let password: string | null;
   try {
-    password = await createManager({ ...parsed.data, actorEmail: actor.email, propertyIds });
+    password = await createManager({ ...parsed.data, companyId: company.id, actorEmail: actor.email, propertyIds });
   } catch (error) {
     if (tablesMissing(error)) return { error: accessMessages.not_ready, values };
     throw error;
@@ -61,7 +67,7 @@ export async function addManager(_prev: FormState, formData: FormData): Promise<
   revalidatePath("/admin", "layout");
   return {
     ok: true,
-    message: `Manager added: ${parsed.data.email}. Temporary password: ${password}  Copy it now and share it with them privately. It is shown only once.`,
+    message: `Manager added to ${company.name}: ${parsed.data.email}. Temporary password: ${password}  Copy it now and share it with them privately. It is shown only once.`,
   };
 }
 

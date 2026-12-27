@@ -9,15 +9,29 @@ export default async function TenantPayments() {
   const session = await auth();
   if (!session) return null;
 
-  const payments = await prisma.payment.findMany({
-    where: { lease: { tenant: { userId: session.user.id } } },
-    orderBy: { periodMonth: "desc" },
-  });
+  const [payments, account] = await Promise.all([
+    prisma.payment.findMany({
+      where: { lease: { tenant: { userId: session.user.id } } },
+      orderBy: { periodMonth: "desc" },
+    }),
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { company: { select: { name: true, onlinePayments: true } } },
+    }),
+  ]);
+  const company = account?.company;
   const now = new Date();
 
   return (
     <main className="page-narrow">
-      <PageHeader title="Rent payments" description="Your rent charges and payment history." />
+      <PageHeader
+        title="Rent payments"
+        description={
+          company && !company.onlinePayments
+            ? `Your rent charges and payment history. ${company.name} doesn't take rent online, so please pay your property manager directly.`
+            : "Your rent charges and payment history."
+        }
+      />
 
       {payments.length === 0 ? (
         <div className="empty">
@@ -60,7 +74,7 @@ export default async function TenantPayments() {
                       <StatusBadge status={status} />
                     </td>
                     <td className="text-right">
-                      {unpaid && (
+                      {unpaid && company?.onlinePayments && (
                         <form action={createRentCheckout.bind(null, p.id)}>
                           <button className="btn btn-primary btn-sm">Pay rent</button>
                         </form>

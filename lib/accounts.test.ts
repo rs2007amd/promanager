@@ -5,6 +5,7 @@ import { createManager, getAccount, isDisabled, sessionStillValid, setAccountDis
 import { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
 import type { Role } from "./roles";
+import { testCompany } from "./test-company";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -28,21 +29,23 @@ describe("before the migration has run", () => {
 describe.skipIf(!process.env.CI)("accounts (database)", () => {
   const domain = `${randomUUID()}.test`;
   const add = async (role: Role) =>
-    (await prisma.user.create({ data: { name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash: "x", role } })).id;
+    (await prisma.user.create({ data: { name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash: "x", role, companyId: await testCompany(domain, role) } })).id;
   const valid = (id: string, role: Role, now?: Date) => sessionStillValid(id, role, { signedIn: true, signedInAt: 1, now });
 
   afterAll(async () => {
     await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: domain } } });
     await prisma.user.deleteMany({ where: { email: { endsWith: domain } } });
+    await prisma.company.deleteMany({ where: { name: domain } });
     await prisma.$disconnect();
   });
 
   it("adds a manager with a working password and records who did it", async () => {
     const email = `${randomUUID()}@${domain}`;
-    const input = { name: "Mo", email, actorEmail: "boss@x.test", propertyIds: null };
+    const companyId = (await testCompany(domain))!;
+    const input = { name: "Mo", email, companyId, actorEmail: "boss@x.test", propertyIds: null };
     const password = await createManager(input);
     const user = await prisma.user.findUniqueOrThrow({ where: { email }, include: { events: true } });
-    expect(user.role).toBe("MANAGER");
+    expect(user).toMatchObject({ role: "MANAGER", companyId });
     expect(await bcrypt.compare(password!, user.passwordHash)).toBe(true);
     expect(user.events).toMatchObject([{ action: "CREATED", userEmail: email, actorEmail: "boss@x.test" }]);
 

@@ -13,6 +13,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         userName={session.user.name}
         links={[
           { href: "/admin", label: "Accounts" },
+          { href: "/admin/companies", label: "Companies" },
           { href: "/admin/properties", label: "Properties" },
           { href: "/admin/history", label: "History" },
           { href: "/admin/security", label: "Security" },
