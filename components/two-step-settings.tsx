@@ -1,6 +1,6 @@
 import { getMethods, listPasskeys } from "@/lib/passkeys";
 import { prisma } from "@/lib/prisma";
-import { AddDeviceForm, RecoveryCodesForm, RemoveDeviceForm, RemoveEverythingForm } from "./two-step-forms";
+import { AddAppForm, AddDeviceForm, RecoveryCodesForm, RemoveAppForm, RemoveDeviceForm, RemoveEverythingForm } from "./two-step-forms";
 
 const formatDate = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
@@ -27,9 +27,14 @@ export async function TwoStepSettings({ userId, required }: { userId: string; re
 
   return (
     <>
-      <Section title="Your devices" text="These confirm it's you with a fingerprint, face or PIN. Add every phone and computer you sign in on.">
+      <Section title="Your devices" text="These confirm it's you with a fingerprint, face or PIN. Add every phone and computer you sign in on. An authenticator app is a good backup for other computers.">
         <ul className="space-y-3">
-          {methods.app && <li className="text-sm font-medium">Authenticator app</li>}
+          {methods.app && (
+            <li className="space-y-3 text-sm">
+              <p className="font-medium">Authenticator app</p>
+              {methods.passkey && <RemoveAppForm methods={methods} />}
+            </li>
+          )}
           {passkeys.map((p) => (
             <li key={p.id} className="space-y-3 border-t border-line pt-3 text-sm first:border-0 first:pt-0">
               <div>
@@ -44,6 +49,7 @@ export async function TwoStepSettings({ userId, required }: { userId: string; re
           ))}
         </ul>
         <AddDeviceForm methods={methods} />
+        {!methods.app && <AddAppForm methods={methods} />}
       </Section>
       <Section
         title="Recovery codes"

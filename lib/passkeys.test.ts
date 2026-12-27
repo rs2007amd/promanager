@@ -17,7 +17,7 @@ import { prisma } from "./prisma";
 import type { Role } from "./roles";
 import { testCompany } from "./test-company";
 import { totpCode, totpStep } from "./totp";
-import { checkTwoStepCode, finishSetup, newSetup, removeTwoStep } from "./two-step";
+import { addApp, checkTwoStepCode, finishSetup, newSetup, removeApp, removeTwoStep } from "./two-step";
 
 const site = { origin: "https://real.test", rpID: "real.test" };
 
@@ -174,6 +174,37 @@ describe.skipIf(!process.env.CI)("passkeys (database)", () => {
     expect(await getMethods(user.id)).toEqual({ passkey: true, app: true });
     expect(await checkTwoStepCode(user.id, totpCode(secret, totpStep()))).toBe("ok");
     expect(await removePasskey(user.id, device.id)).toBe("ok");
+  });
+
+  it("lets people with a device connect an app, and keeps everything else", async () => {
+    const { device, codes, ...user } = await enrolled();
+    const { secret, sealed } = newSetup(user.id, Date.now(), "add-app");
+    const code = (shift = 0) => totpCode(secret, totpStep() + shift);
+    // Only a QR code given for this, to this person, and only with a right code
+    const first = newSetup(user.id);
+    expect(await addApp(user.id, first.sealed, totpCode(first.secret, totpStep()))).toBe("expired");
+    expect(await addApp((await enrolled()).id, sealed, code())).toBe("expired");
+    expect(await addApp(user.id, sealed, totpCode(secret, totpStep() + 50))).toBe("invalid");
+    expect(await getMethods(user.id)).toEqual({ passkey: true, app: false });
+
+    expect(await addApp(user.id, sealed, code(-1))).toBe("ok");
+    expect(await getMethods(user.id)).toEqual({ passkey: true, app: true });
+    // The code that connected it doesn't sign in as well, the next one does
+    expect(await checkTwoStepCode(user.id, code(-1))).toBe("invalid");
+    expect(await checkTwoStepCode(user.id, code())).toBe("ok");
+    expect(await checkTwoStepCode(user.id, codes[0])).toBe("ok");
+    expect(await checkPasskey(user.id, device.confirm(await ask(user.id)))).toBe(true);
+    const other = newSetup(user.id, Date.now(), "add-app");
+    expect(await addApp(user.id, other.sealed, totpCode(other.secret, totpStep()))).toBe("exists");
+  });
+
+  it("never removes the app and the last device both, even at once", async () => {
+    const { device, ...user } = await enrolled();
+    const { secret, sealed } = newSetup(user.id, Date.now(), "add-app");
+    await addApp(user.id, sealed, totpCode(secret, totpStep()));
+    expect((await Promise.all([removeApp(user.id), removePasskey(user.id, device.id)])).sort()).toEqual(["last", "ok"]);
+    const { passkey, app } = await getMethods(user.id);
+    expect(passkey).not.toBe(app);
   });
 
   it("asks tenants for the second step only once they turn it on, and ends their other sessions", async () => {
