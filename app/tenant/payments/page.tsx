@@ -8,7 +8,7 @@ import { createRentCheckout } from "../actions";
 
 export default async function TenantPayments() {
   const session = await auth();
-  if (!session) return null;
+  if (session?.user.role !== "TENANT") return null;
 
   const [payments, company] = await Promise.all([
     prisma.payment.findMany({

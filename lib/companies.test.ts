@@ -35,7 +35,7 @@ import { submitMaintenanceRequest, updateRequestStatus } from "@/app/tenant/main
 import TenantMaintenance from "@/app/tenant/maintenance/page";
 import TenantHome from "@/app/tenant/page";
 import TenantPayments from "@/app/tenant/payments/page";
-import { isDisabled, sessionStillValid } from "./accounts";
+import { checkSession, isDisabled } from "./accounts";
 import { canBeUnused } from "./disable-unused";
 import { expireLeases } from "./expire-leases";
 import { generateRent } from "./generate-rent";
@@ -387,8 +387,8 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
   it("disables one company only, and enabling brings everything back", async () => {
     const only = { name: { endsWith: tag } };
     const setStatus = (disabled: boolean, reason = "") => changeCompanyStatus(b.company.id, disabled, {}, form({ reason }));
-    const valid = (user: { id: string; role: "ADMIN" | "MANAGER" | "TENANT" }) =>
-      sessionStillValid(user.id, user.role, { signedIn: false, signedInAt: Date.now() });
+    const valid = async (user: { id: string; role: "ADMIN" | "MANAGER" | "TENANT" }) =>
+      (await checkSession(user.id, user.role, { twoStep: false, signedInAt: Date.now() })) !== "ended";
     const unused = (user: { id: string }) => prisma.user.count({ where: { AND: [canBeUnused, { id: user.id }] } });
     const charges = (w: World) => prisma.payment.count({ where: { leaseId: w.lease.id, periodMonth: month } });
     const repair = () => submitMaintenanceRequest({}, form({ title: "Broken door", description: "It does not close" }));

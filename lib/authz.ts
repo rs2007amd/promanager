@@ -1,7 +1,6 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getManagerFilters } from "@/lib/property-access";
-import { needsTwoStep } from "@/lib/roles";
 
 export async function requireManager() {
   const session = await auth();
@@ -24,16 +23,21 @@ export async function requireAdmin() {
   return session;
 }
 
-// Anyone with two-step login, for managing their own
-export async function requireTwoStepUser() {
+export async function requireTenant() {
   const session = await auth();
-  if (!session || !needsTwoStep(session.user.role)) throw new Error("Forbidden");
+  if (session?.user.role !== "TENANT") throw new Error("Forbidden");
+  return session;
+}
+
+// Any role, for managing their own account. Not half a sign-in.
+export async function requireSignedIn() {
+  const session = await auth();
+  if (!session || session.user.role === "TWO_STEP_PENDING") throw new Error("Forbidden");
   return session;
 }
 
 export async function requireLeaseAccess(leaseId: string) {
-  const session = await auth();
-  if (!session) throw new Error("Unauthorized");
+  const session = await requireSignedIn();
 
   // Managers may touch leases at their properties, tenants only their own
   const allowed =

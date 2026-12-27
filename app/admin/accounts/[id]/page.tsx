@@ -11,9 +11,10 @@ import { getManagerProperties } from "@/lib/property-access";
 import { roleLabels } from "@/lib/roles";
 import { formatDateTime, formatLastActive } from "../../format";
 import { HistoryList } from "../../history-list";
-import { changeAccount, changeProperties } from "../actions";
+import { changeAccount, changeProperties, resetAccountTwoStep } from "../actions";
 import { ChangeAccountForm } from "../change-account-form";
 import { ChangePropertiesForm } from "../change-properties-form";
+import { ResetTwoStepForm } from "../reset-two-step-form";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -30,6 +31,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
       role: true,
       createdAt: true,
       accountState: true,
+      twoStep: { select: { createdAt: true } },
       companyId: true,
       company: { select: { name: true } },
       events: { orderBy: { createdAt: "desc" }, take: 20 },
@@ -76,6 +78,9 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
               <Detail label="Role">{roleLabels[user.role]}</Detail>
               {user.company && <Detail label="Company">{`${user.company.name}${companyDisabled ? " (disabled)" : ""}`}</Detail>}
               <Detail label="Last active">{formatLastActive(user.accountState?.lastActiveAt)}</Detail>
+              <Detail label="Two-step login">
+                {user.twoStep ? `On since ${formatDateTime(user.twoStep.createdAt)}` : user.role === "TENANT" ? "Off (optional)" : "Not set up yet"}
+              </Detail>
               <Detail label="Created">{formatDateTime(user.createdAt)}</Detail>
               {disabledAt && <Detail label="Disabled">{formatDateTime(disabledAt)}</Detail>}
               {disablesOn && <Detail label="Warned; will be disabled if not used by">{formatDateTime(disablesOn)}</Detail>}
@@ -98,7 +103,20 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           </section>
         </div>
 
-        <aside className="lg:col-span-2">
+        <aside className="space-y-8 lg:col-span-2">
+          {user.twoStep && user.role !== "ADMIN" && (
+            <section className="card space-y-4">
+              <h2 className="section-title">Reset two-step login</h2>
+              <p className="text-sm text-muted">
+                For someone who lost their device and their recovery codes. They are signed out everywhere.{" "}
+                {isManager ? "They set it up again the next time they sign in." : "They can turn it on again themselves."}
+              </p>
+              <p className="alert alert-info">
+                Make sure it&apos;s really them first, for example by calling them on a number you already have.
+              </p>
+              <ResetTwoStepForm action={resetAccountTwoStep.bind(null, user.id)} />
+            </section>
+          )}
           {user.id === session.user.id ? (
             <section className="card text-sm text-muted">
               This is your own account. Only another admin can disable it.

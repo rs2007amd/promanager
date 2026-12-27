@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createManager, setAccountDisabled, type ChangeResult } from "@/lib/accounts";
+import { createManager, resetTwoStep, setAccountDisabled, type ChangeResult, type ResetTwoStepResult } from "@/lib/accounts";
 import { requireAdmin } from "@/lib/authz";
 import { isCompanyDisabled } from "@/lib/company-status";
 import type { FormState } from "@/lib/form-state";
@@ -23,6 +23,16 @@ const accessMessages: Record<Exclude<AccessResult, "ok">, string> = {
   unchanged: "Nothing to change: they already have this access.",
   not_ready: "The site is still being updated. Try again in a few minutes.",
 };
+
+const resetMessages: Record<Exclude<ResetTwoStepResult, "ok">, string> = {
+  not_found: messages.not_found,
+  not_admin: messages.not_admin,
+  not_set_up: "They haven't set up two-step login. Reload the page.",
+  not_ready: accessMessages.not_ready,
+};
+
+const readReason = (formData: FormData, name = "reason") => String(formData.get(name) ?? "").trim();
+const REASON_TOO_LONG = "Keep the reason under 200 characters.";
 
 // The chosen property ids, null for every property, or undefined if the form
 // says neither. Never guess here: guessing "all" would show too much.
@@ -93,11 +103,23 @@ export async function changeAccount(
   formData: FormData
 ): Promise<FormState> {
   const { user } = await requireAdmin();
-  const reason = String(formData.get("reason") ?? "").trim();
-  if (reason.length > 200) return { error: "Keep the reason under 200 characters." };
+  const reason = readReason(formData);
+  if (reason.length > 200) return { error: REASON_TOO_LONG };
 
   const result = await setAccountDisabled({ actorId: user.id, userId: String(userId), disabled: disabled === true, reason });
   if (result !== "ok") return { error: messages[result] };
+
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
+export async function resetAccountTwoStep(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { user } = await requireAdmin();
+  const reason = readReason(formData, "resetReason");
+  if (reason.length > 200) return { error: REASON_TOO_LONG };
+
+  const result = await resetTwoStep({ actorId: user.id, userId: String(userId), reason });
+  if (result !== "ok") return { error: resetMessages[result] };
 
   revalidatePath("/admin", "layout");
   return { ok: true };

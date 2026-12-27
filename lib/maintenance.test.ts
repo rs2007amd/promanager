@@ -75,6 +75,24 @@ it.each(["", "false", "1"])("is off when MAINTENANCE_MODE is %j", async (value) 
   expect(await open("/tenant")).toBeUndefined();
 });
 
+describe("the address Vercel gives the site", () => {
+  const from = async (host: string, path = "/two-step?a=1") =>
+    ((await proxy(new NextRequest(`https://${host}${path}`, { headers: { host } }), {} as NextFetchEvent)) as Response | undefined)?.headers.get("location");
+
+  it("sends people to the same page on the real one, on the live site only", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://real.test");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(await from("app-x.vercel.app")).toBeUndefined();
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(await from("app-x.vercel.app")).toBe("https://real.test/two-step?a=1");
+    expect(await from("app-x.vercel.app", "//evil.test/x")).toMatch(/^https:\/\/real\.test\//);
+    expect(await from("real.test")).toBeUndefined();
+    // Never in circles
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app-x.vercel.app");
+    expect(await from("app-x.vercel.app")).toBeUndefined();
+  });
+});
+
 it("never touches the Stripe webhook, scheduled jobs or the app's own files", () => {
   const matches = (path: string) => doesMatch({ config, nextConfig: {}, url: path });
   const untouched = ["/api/webhooks/stripe", "/api/cron/generate-rent", "/api/cron/send-reminders", "/_next/static/a.js", "/favicon.ico"];

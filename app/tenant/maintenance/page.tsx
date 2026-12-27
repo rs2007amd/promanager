@@ -9,7 +9,7 @@ import { RequestForm } from "./request-form";
 
 export default async function TenantMaintenance() {
   const session = await auth();
-  if (!session) redirect("/login");
+  if (session?.user.role !== "TENANT") redirect("/login");
 
   const company = await getTenantCompany(session.user.id);
   const requests = await prisma.maintenanceRequest.findMany({

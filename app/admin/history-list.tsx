@@ -6,6 +6,7 @@ const verbs = {
   DISABLED: "disabled",
   ENABLED: "enabled",
   ACCESS_CHANGED: "changed the properties of",
+  TWO_STEP_RESET: "reset the two-step login of",
 } satisfies Record<AccountEvent["action"], string>;
 
 const companyVerbs = {

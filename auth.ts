@@ -1,11 +1,12 @@
 import NextAuth, { CredentialsSignin, type NextAuthResult, type Session } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { prisma } from "@/lib/prisma";
-import { isDisabled, sessionStillValid } from "@/lib/accounts";
+import { checkSession, isDisabled } from "@/lib/accounts";
 import { clientIp } from "@/lib/client-ip";
 import { hashLoginToken, isWellFormedLoginToken } from "@/lib/login-link";
+import { checkPasskey } from "@/lib/passkeys";
 import { checkPasswordLogin } from "@/lib/password-login";
-import { needsTwoStep, type Role } from "@/lib/roles";
+import type { Role } from "@/lib/roles";
 import { TURNSTILE_FIELD } from "@/lib/turnstile";
 import { TWO_STEP_MINUTES, checkTwoStepCode } from "@/lib/two-step";
 
@@ -62,26 +63,30 @@ export const { handlers, auth, signIn, signOut }: NextAuthResult = NextAuth({
         return row.user;
       },
     }),
-    // Second step for admins and managers. Who is signing in comes from the session the
-    // first step made, never from the request.
+    // Second step, for everyone who has or needs two-step login. Who is signing in
+    // comes from the session the first step made, never from the request.
     Credentials({
       id: "two-step",
-      name: "Two-step code",
-      credentials: { code: {} },
+      name: "Two-step login",
+      credentials: { code: {}, passkey: {} },
       async authorize(credentials) {
         const session = await auth();
         if (session?.user.role !== "TWO_STEP_PENDING") return null;
         const { id } = session.user;
 
-        const result = await checkTwoStepCode(id, credentials?.code);
-        if (result === "rate_limited") throw new LoginBlocked("rate_limited");
-        if (result !== "ok") return null;
+        if (credentials?.passkey) {
+          if (!(await checkPasskey(id, credentials.passkey))) return null;
+        } else {
+          const result = await checkTwoStepCode(id, credentials?.code);
+          if (result === "rate_limited") throw new LoginBlocked("rate_limited");
+          if (result !== "ok") return null;
+        }
 
         const user = await prisma.user.findUnique({
           where: { id },
           select: { id: true, name: true, email: true, role: true },
         });
-        return user && needsTwoStep(user.role) ? { ...user, twoStep: true } : null;
+        return user && { ...user, twoStep: true };
       },
     }),
   ],
@@ -93,24 +98,22 @@ export const { handlers, auth, signIn, signOut }: NextAuthResult = NextAuth({
         token.twoStep = user.twoStep === true;
         token.signedInAt = Date.now();
       }
-      // The first step alone is only good for a few minutes. This also signs
-      // out managers whose session is from before two-step login existed.
-      if (needsTwoStep(token.role) && token.twoStep !== true) {
-        const age = Date.now() - Number(token.signedInAt ?? 0);
-        if (age > TWO_STEP_MINUTES * 60_000) return null;
-      }
       // Checked on every request, so disabling an account or changing the
       // password ends sessions at once. If the database can't answer, this throws and access is refused.
-      const signedIn = !needsTwoStep(token.role) || token.twoStep === true;
-      if (!(await sessionStillValid(String(token.id), token.role, { signedIn, signedInAt: Number(token.signedInAt ?? 0) }))) return null;
+      const signedInAt = Number(token.signedInAt ?? 0);
+      const state = await checkSession(String(token.id), token.role, { twoStep: token.twoStep === true, signedInAt });
+      if (state === "ended") return null;
+      // The first step alone is only good for a few minutes
+      if (state === "pending" && Date.now() - signedInAt > TWO_STEP_MINUTES * 60_000) return null;
+      token.pending = state === "pending";
       return token;
     },
     session({ session, token }) {
       session.user.id = token.id as string;
       session.user.signedInAt = Number(token.signedInAt ?? 0);
-      const role = token.role as Role;
       const { user }: Session = session;
-      user.role = needsTwoStep(role) && token.twoStep !== true ? "TWO_STEP_PENDING" : role;
+      // Anything but a clear "no" counts as pending
+      user.role = token.pending === false ? (token.role as Role) : "TWO_STEP_PENDING";
       return session;
     },
   },
