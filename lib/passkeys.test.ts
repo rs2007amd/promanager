@@ -24,8 +24,12 @@ const site = { origin: "https://real.test", rpID: "real.test" };
 beforeEach(() => {
   vi.stubEnv("AUTH_SECRET", "test-secret");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://real.test");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 it("names devices so people recognise them", () => {
   expect(deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)")).toBe("iPhone");
@@ -82,6 +86,13 @@ describe.skipIf(!process.env.CI)("passkeys (database)", () => {
     await setUp(user);
     expect((await confirmOptions(user.id))?.userVerification).toBe("required");
     expect(await confirmOptions((await add()).id)).toBeNull();
+  });
+
+  it("only asks for kinds of key that every Windows computer can sign with", async () => {
+    const user = await add();
+    for (const purpose of ["SETUP", "ADD"] as const) {
+      expect((await newPasskeyOptions(user, purpose)).pubKeyCredParams.map((p) => p.alg)).toEqual([-7, -257]);
+    }
   });
 
   it("accepts each answer once, even when sent many times at once", async () => {

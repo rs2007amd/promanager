@@ -17,6 +17,11 @@ import { turnOn, type SetupResult } from "./two-step";
 
 const CHALLENGE_MINUTES = 10;
 
+// The kinds of key a device may make: ES256, then RS256. Every device can do
+// one of them. The library would ask for ES384 first, and Windows Hello makes
+// such a key but can't sign with it on some computers (TPM error 0x80280095).
+const KEY_TYPES = [-7, -257];
+
 // Passkeys belong to one web address. The browser won't use them on another
 // one, which is what makes them useless to a fake site.
 function site() {
@@ -52,6 +57,8 @@ async function verified<T>(raw: unknown, check: (response: never) => Promise<T |
     return response && typeof response === "object" ? await check(response as never) : null;
   } catch (error) {
     if (error instanceof Error && error.name.startsWith("PrismaClient")) throw error;
+    // Quoted, because parts of it can come from the browser
+    console.warn("Passkey refused:", JSON.stringify(String(error)).slice(0, 300));
     return null;
   }
 }
@@ -97,6 +104,7 @@ export async function newPasskeyOptions(
     attestationType: "none",
     excludeCredentials: passkeys.map(stored),
     authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+    supportedAlgorithmIDs: KEY_TYPES,
   });
   await saveChallenge(user.id, purpose, options.challenge);
   return options;
@@ -111,6 +119,7 @@ async function readNewPasskey(userId: string, purpose: "SETUP" | "ADD", raw: unk
       expectedOrigin: origin,
       expectedRPID: rpID,
       requireUserVerification: true,
+      supportedAlgorithmIDs: KEY_TYPES,
     });
     if (!result.verified) return null;
     const { id, publicKey, counter, transports = [] } = result.registrationInfo.credential;
