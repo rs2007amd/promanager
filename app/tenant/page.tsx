@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 
 export default async function TenantHome() {
   const session = await auth();
-  if (!session) redirect("/login");
+  if (session?.user.role !== "TENANT") redirect("/login");
 
   const lease = await prisma.lease.findFirst({
     where: { status: "ACTIVE", tenant: { userId: session.user.id } },

@@ -1,13 +1,12 @@
 "use server";
 
-import { auth } from "@/auth";
+import { requireSignedIn } from "@/lib/authz";
 import { changePassword } from "@/lib/change-password";
 import type { FormState } from "@/lib/form-state";
 
 // For everyone. A half-finished sign-in can't use it.
 export async function updatePassword(_prev: FormState, formData: FormData): Promise<FormState> {
-  const session = await auth();
-  if (!session || session.user.role === "TWO_STEP_PENDING") throw new Error("Forbidden");
+  const session = await requireSignedIn();
 
   const read = (name: string) => String(formData.get(name) ?? "");
   const problem = await changePassword({

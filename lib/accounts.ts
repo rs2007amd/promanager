@@ -1,9 +1,10 @@
 import bcrypt from "bcryptjs";
 import { Prisma } from "./generated/prisma/client";
+import { endSessions } from "./change-password";
 import { generateTempPassword } from "./passwords";
 import { prisma } from "./prisma";
-import { describeAccess } from "./property-access";
-import type { Role } from "./roles";
+import { describeAccess, tablesMissing } from "./property-access";
+import { needsTwoStep, type Role } from "./roles";
 
 // Turning accounts off and on, and remembering when each was last used.
 
@@ -14,12 +15,14 @@ type Account = {
   disabledAt: Date | null;
   lastActiveAt: Date | null;
   passwordChange: { changedAt: Date; keptSignIn: Date } | null;
+  twoStepSince: Date | null;
 };
 
 const accountSelect = {
   role: true,
   accountState: { select: { disabledAt: true, lastActiveAt: true } },
   passwordChange: { select: { changedAt: true, keptSignIn: true } },
+  twoStep: { select: { createdAt: true } },
 } satisfies Prisma.UserSelect;
 
 export async function getAccount(userId: string): Promise<Account | null> {
@@ -44,6 +47,7 @@ export async function getAccount(userId: string): Promise<Account | null> {
     disabledAt: user.accountState?.disabledAt ?? (user.role === "MANAGER" ? user.company?.disabled?.disabledAt : null) ?? null,
     lastActiveAt: user.accountState?.lastActiveAt ?? null,
     passwordChange: user.passwordChange,
+    twoStepSince: user.twoStep?.createdAt ?? null,
   };
 }
 
@@ -51,21 +55,29 @@ export async function isDisabled(userId: string): Promise<boolean> {
   return !!(await getAccount(userId))?.disabledAt;
 }
 
-// Runs for every signed-in request. False ends the session: the account (or a
-// manager's company) was disabled, the account was deleted, its role changed, or its password was changed in
-// another session.
-export async function sessionStillValid(
+// "pending" means the second step of signing in is still to be done
+export type SessionCheck = "ended" | "pending" | "signed_in";
+
+// Runs for every signed-in request. The session has ended if the account (or a
+// manager's company) was disabled, the account was deleted, its role changed,
+// or its password was changed or two-step login reset in another session.
+// `twoStep` says whether this session did the second step.
+export async function checkSession(
   userId: string,
   role: unknown,
-  { signedIn, signedInAt, now = new Date() }: { signedIn: boolean; signedInAt: number; now?: Date }
-): Promise<boolean> {
+  { twoStep, signedInAt, now = new Date() }: { twoStep: boolean; signedInAt: number; now?: Date }
+): Promise<SessionCheck> {
   const account = await getAccount(userId);
-  if (!account || account.disabledAt || account.role !== role) return false;
+  if (!account || account.disabledAt || account.role !== role) return "ended";
   const change = account.passwordChange;
-  if (change && signedInAt <= change.changedAt.getTime() && signedInAt !== change.keptSignIn.getTime()) return false;
-  // Half a sign-in is not using the account
-  if (signedIn) await noteActivity(userId, account, now);
-  return true;
+  if (change && signedInAt <= change.changedAt.getTime() && signedInAt !== change.keptSignIn.getTime()) return "ended";
+  // Tenants who turned it on need it from then on. The session they did that in
+  // is older, and stays; turning it on ended their other ones.
+  const since = account.twoStepSince;
+  if (!twoStep && (needsTwoStep(role) || (since && signedInAt >= since.getTime()))) return "pending";
+  // Only here, because half a sign-in is not using the account
+  await noteActivity(userId, account, now);
+  return "signed_in";
 }
 
 // People stay signed in for weeks, so this follows visits, not sign-ins.
@@ -178,4 +190,37 @@ export async function setAccountDisabled(input: {
     });
     return "ok";
   });
+}
+
+export type ResetTwoStepResult = "ok" | "not_found" | "not_admin" | "not_set_up" | "not_ready";
+
+// For someone who lost their device and their recovery codes. Signs them out,
+// so whoever has the lost device is out too, and records who did it. Admins
+// can't do this to each other: see two-step:reset in the README.
+export async function resetTwoStep(input: { actorId: string; userId: string; reason?: string | null }): Promise<ResetTwoStepResult> {
+  const { actorId, userId } = input;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const actor = await tx.user.findUnique({
+        where: { id: actorId },
+        select: { email: true, role: true, accountState: { select: { disabledAt: true } } },
+      });
+      if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true, role: true } });
+      if (!user || user.role === "ADMIN") return "not_found";
+
+      // The history can only hold this once this table exists (same migration)
+      await tx.passkey.count({ where: { userId } });
+      const { count } = await tx.twoStep.deleteMany({ where: { userId } });
+      if (count === 0) return "not_set_up";
+      await endSessions(tx, userId, null);
+      await tx.accountEvent.create({
+        data: { action: "TWO_STEP_RESET", userId, userEmail: user.email, actorEmail: actor.email, reason: input.reason || null },
+      });
+      return "ok";
+    });
+  } catch (error) {
+    if (tablesMissing(error)) return "not_ready";
+    throw error;
+  }
 }

@@ -106,6 +106,7 @@ model User {
   tenant            Tenant?
   loginTokens       LoginToken[]
   twoStep           TwoStep?
+  passkeyChallenges PasskeyChallenge[]
   accountState      AccountState?
   events            AccountEvent[]
   inactivityWarning InactivityWarning?
@@ -190,6 +191,7 @@ enum AccountAction {
   DISABLED
   ENABLED
   ACCESS_CHANGED
+  TWO_STEP_RESET
 }
 
 // Who added a manager, turned which account off or on, or changed which
@@ -214,10 +216,45 @@ model AccountEvent {
 model TwoStep {
   userId        String         @id
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  secret        String
+  secret        String? // of the authenticator app; empty if they only use passkeys
   lastStep      Int // time step of the last code used, so no code works twice
   createdAt     DateTime       @default(now())
   recoveryCodes RecoveryCode[]
+  passkeys      Passkey[]
+}
+
+// A device that confirms sign-ins with a fingerprint, face or PIN. The id is
+// the one the device gave. Only the public half of the key is here.
+model Passkey {
+  id         String    @id
+  userId     String
+  twoStep    TwoStep   @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  publicKey  Bytes
+  counter    BigInt // some devices count uses, which exposes a copied key
+  transports String[]
+  name       String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+}
+
+enum PasskeyPurpose {
+  SETUP
+  ADD
+  CONFIRM
+}
+
+// What a device has to sign. Deleted when used, so an answer never works twice.
+model PasskeyChallenge {
+  challenge String         @id
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   PasskeyPurpose
+  expiresAt DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // One-time codes for a lost phone. Only a keyed hash is stored, and a used

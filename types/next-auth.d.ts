@@ -4,7 +4,7 @@ import type { Role, SessionRole } from "@/lib/roles";
 declare module "next-auth" {
   interface User {
     role: Role;
-    // Set only by the second step of an admin's or manager's sign-in
+    // Set only by the second step of signing in
     twoStep?: boolean;
   }
   interface Session {

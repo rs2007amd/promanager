@@ -49,7 +49,7 @@ Open http://localhost:3000.
 | Tenant | avery@example.com | ChangeMe123! |
 
 The admin and manager accounts ask you to set up two-step login the first time you sign
-in; any authenticator app works. Seeding again clears it.
+in: use your device's fingerprint, face or PIN, or any authenticator app. Seeding again clears it.
 
 The seed script wipes existing data and refuses to run in production.
 
@@ -66,9 +66,9 @@ Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string. The app should use the pooled one, migrations the direct one |
-| `AUTH_SECRET` | Session signing secret (`npx auth secret`). Also protects two-step login: after changing it, every admin and manager needs `two-step:reset` |
+| `AUTH_SECRET` | Session signing secret (`npx auth secret`). Also protects authenticator apps and recovery codes: after changing it, everyone who uses an app needs a reset, and recovery codes stop working. Passkeys keep working |
 | `AUTH_URL` | Base URL of the app |
-| `NEXT_PUBLIC_APP_URL` | Public base URL, used for Stripe redirects and emailed sign-in links |
+| `NEXT_PUBLIC_APP_URL` | Public base URL, used for Stripe redirects and emailed sign-in links. Passkeys belong to this address: after changing it to another domain, everyone has to add their devices again |
 | `RESEND_API_KEY` | Resend key for reminder and sign-in emails. Without it, emails are only logged (in development the sign-in link is printed to the server console) |
 | `EMAIL_FROM` | Sender, e.g. `PropManager <no-reply@your-domain.com>`. Use an address on a domain verified in Resend, or emails only reach your own Resend account. In production the "Email link" sign-in option only appears once this is set |
 | `STRIPE_SECRET_KEY` | Stripe secret key (test or live) |
@@ -111,7 +111,7 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:e2e` | End-to-end tests (Playwright) |
 | `npm run admin:create -- EMAIL "NAME"` | Create an admin account and print its password once. Uses `DATABASE_URL`, so point that at the right database |
-| `npm run two-step:reset -- EMAIL` | Turn off two-step login for an admin or manager who lost their phone and recovery codes. Uses `DATABASE_URL`, so point that at the right database |
+| `npm run two-step:reset -- EMAIL` | Turn off two-step login for someone who lost their devices and recovery codes. Admins can do this for managers and tenants on the account page, so this is for admins. Uses `DATABASE_URL`, so point that at the right database |
 | `npx prisma studio` | Browse the database |
 
 ## How rent payments work
@@ -150,9 +150,17 @@ Online rent all goes to the site's one Stripe account, so only companies with
   every 15 minutes. The limits and the Turnstile check run on the server, so
   skipping the form doesn't skip them.
 - Sign-in replies are the same whether or not an email has an account.
-- Admins and managers need a second step: a code from an authenticator app, or a one-time
-  recovery code. Until then their session has the role `TWO_STEP_PENDING`,
-  which every admin and manager check refuses.
+- Admins and managers need a second step after the password or emailed link: a passkey
+  (the device's fingerprint, face or PIN), a code from an authenticator app, or a one-time
+  recovery code. Tenants can turn this on for themselves on the Security page. Until the second step
+  is done the session has the role `TWO_STEP_PENDING`, which every check for a real role refuses.
+- Passkeys are checked on the server: the address, the signature, that the device checked the
+  person, and a challenge that works once. Only public keys are stored.
+- Adding or removing a device, making new recovery codes and turning two-step login off ask for
+  the second step again. The last device can't be removed.
+- An admin can reset the two-step login of a manager or tenant. It ends their sessions and is kept in the history.
+- On the live site, `*.vercel.app` addresses redirect to `NEXT_PUBLIC_APP_URL`, because passkeys only work
+  there. The Stripe webhook and scheduled jobs are left out, since they don't follow redirects.
 - Everyone can change their password on the Security page. It needs the current
   one and ends all their other sessions. "Forgot password?" emails a one-time
   link instead. That, and a manager's reset, end all of the person's sessions.

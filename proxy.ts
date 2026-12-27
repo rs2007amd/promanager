@@ -4,6 +4,20 @@ import { auth } from "@/auth";
 import { maintenanceOn, maintenancePage, openDuringMaintenance } from "@/lib/maintenance";
 import { homeFor } from "@/lib/roles";
 
+// The site also answers on the addresses Vercel gives it. Passkeys only work on
+// the real one, so send people there. The matcher below leaves out the Stripe
+// webhook and the scheduled jobs, which don't follow redirects.
+function realAddress(req: NextRequest): URL | null {
+  if (process.env.VERCEL_ENV !== "production" || !process.env.NEXT_PUBLIC_APP_URL) return null;
+  const real = new URL(process.env.NEXT_PUBLIC_APP_URL);
+  const host = (req.headers.get("host") ?? "").toLowerCase();
+  if (!host.endsWith(".vercel.app") || real.hostname.endsWith(".vercel.app")) return null;
+  // Set part by part: joined into one, a path like "//other.site" would lead there
+  real.pathname = req.nextUrl.pathname;
+  real.search = req.nextUrl.search;
+  return real;
+}
+
 const inArea = (path: string) => /^\/(admin|manager|tenant)(\/|$)/.test(path);
 
 type SignedInRequest = NextRequest & { auth: Session | null };
@@ -39,6 +53,8 @@ const withSession = auth((req) => {
 }) as unknown as (req: NextRequest, event: NextFetchEvent) => Promise<Response>;
 
 export async function proxy(req: NextRequest, event: NextFetchEvent) {
+  const moved = realAddress(req);
+  if (moved) return NextResponse.redirect(moved);
   const path = req.nextUrl.pathname;
   if (maintenanceOn()) {
     if (openDuringMaintenance(path)) return;

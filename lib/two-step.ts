@@ -1,11 +1,14 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { renderSVG } from "uqr";
+import { endSessions } from "./change-password";
 import { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
 import { clearAttempts, takeAttempt, type Limit } from "./rate-limit";
-import { base32, matchTotpStep } from "./totp";
+import { base32, matchTotpStep, totpUri } from "./totp";
 
-// Two-step login for managers: a code from an authenticator app, or a
-// one-time recovery code, after the password or emailed link.
+// Two-step login: a passkey (see passkeys.ts), a code from an authenticator app
+// or a one-time recovery code, after the password or emailed link. Admins and
+// managers must have it, tenants may.
 
 // Reaching this step takes the password, so it is counted per account. If
 // counting fails, the attempt is refused: 6 digits must never be guessable.
@@ -52,6 +55,15 @@ export function newSetup(userId: string, now = Date.now()): { secret: Buffer; se
   return { secret, sealed: seal(Buffer.concat([expires, secret]), `setup:${userId}`) };
 }
 
+// What the setup screen needs
+export type SetupInfo = { sealed: string; uri: string; qrSvg: string; key: string };
+
+export function newSetupInfo(userId: string, email: string): SetupInfo {
+  const { secret, sealed } = newSetup(userId);
+  const uri = totpUri(secret, email);
+  return { sealed, uri, qrSvg: renderSVG(uri, { border: 2 }), key: base32(secret).match(/.{4}/g)!.join(" ") };
+}
+
 export function openSetup(userId: string, sealed: unknown, now = Date.now()): Buffer | null {
   const plain = typeof sealed === "string" ? unseal(sealed, `setup:${userId}`) : null;
   if (!plain || Number(plain.readBigUInt64BE()) < now) return null;
@@ -78,21 +90,27 @@ export async function hasTwoStep(userId: string): Promise<boolean> {
 
 export type SetupResult = { ok: true; recoveryCodes: string[] } | { ok: false; reason: "expired" | "invalid" | "exists" };
 
-export async function finishSetup(userId: string, sealed: unknown, rawCode: unknown): Promise<SetupResult> {
-  const secret = openSetup(userId, sealed);
-  if (!secret) return { ok: false, reason: "expired" };
-  const step = matchTotpStep(secret, normalizeCode(rawCode));
-  if (step === null) return { ok: false, reason: "invalid" };
-
+// Turns two-step login on and makes the recovery codes. `signedInAt` is set
+// when someone who is already signed in does this, so a tenant: that session
+// stays, and all others end, because they never did the second step.
+export async function turnOn(
+  userId: string,
+  method: Pick<Prisma.TwoStepUncheckedCreateInput, "secret" | "lastStep" | "passkeys">,
+  signedInAt?: number
+): Promise<SetupResult> {
   const recoveryCodes = newRecoveryCodes();
   try {
-    await prisma.twoStep.create({
-      data: {
-        userId,
-        secret: seal(secret, `secret:${userId}`),
-        lastStep: step,
-        recoveryCodes: { create: recoveryCodes.map((code) => ({ codeHash: hashRecoveryCode(code) })) },
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.twoStep.create({
+        data: {
+          ...method,
+          userId,
+          // Sessions are compared with this, so use the same clock as they do
+          createdAt: new Date(),
+          recoveryCodes: { create: recoveryCodes.map((code) => ({ codeHash: hashRecoveryCode(code) })) },
+        },
+      });
+      if (signedInAt !== undefined) await endSessions(tx, userId, signedInAt);
     });
   } catch (error) {
     // Never replaces an existing setup, even if two arrive at once
@@ -102,6 +120,19 @@ export async function finishSetup(userId: string, sealed: unknown, rawCode: unkn
     throw error;
   }
   return { ok: true, recoveryCodes };
+}
+
+export async function finishSetup(
+  userId: string,
+  sealed: unknown,
+  rawCode: unknown,
+  signedInAt?: number
+): Promise<SetupResult> {
+  const secret = openSetup(userId, sealed);
+  if (!secret) return { ok: false, reason: "expired" };
+  const step = matchTotpStep(secret, normalizeCode(rawCode));
+  if (step === null) return { ok: false, reason: "invalid" };
+  return turnOn(userId, { secret: seal(secret, `secret:${userId}`), lastStep: step }, signedInAt);
 }
 
 export type CodeResult = "ok" | "invalid" | "rate_limited";
@@ -118,7 +149,7 @@ export async function checkTwoStepCode(userId: string, rawCode: unknown): Promis
 
 async function spendAppCode(userId: string, code: string): Promise<boolean> {
   const row = await prisma.twoStep.findUnique({ where: { userId } });
-  if (!row) return false;
+  if (!row?.secret) return false;
   const secret = unseal(row.secret, `secret:${userId}`);
   if (!secret) {
     console.error("Two-step secret can't be read. Was AUTH_SECRET changed? See two-step:reset in the README.");
@@ -149,7 +180,8 @@ export async function replaceRecoveryCodes(userId: string): Promise<string[]> {
   return codes;
 }
 
-// The next sign-in then starts setup again
+// Also removes the passkeys and recovery codes. Admins and managers start setup
+// again at their next sign-in.
 export async function removeTwoStep(userId: string): Promise<void> {
   await prisma.twoStep.deleteMany({ where: { userId } });
 }

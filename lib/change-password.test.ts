@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { afterAll, describe, expect, it } from "vitest";
-import { sessionStillValid, setAccountDisabled } from "./accounts";
+import { checkSession, setAccountDisabled } from "./accounts";
 import { changePassword, checkNewPassword, replacePassword, resetPassword } from "./change-password";
 import { generateLoginToken, type LinkKind } from "./login-link";
 import { prisma } from "./prisma";
@@ -31,7 +31,7 @@ describe.skipIf(!process.env.CI)("changePassword (database)", () => {
     ).id;
   const change = (userId: string, signedInAt: number, more = {}) =>
     changePassword({ userId, signedInAt, current: "old", next: NEW, confirm: NEW, ...more });
-  const valid = (id: string, signedInAt: number) => sessionStillValid(id, "TENANT", { signedIn: true, signedInAt });
+  const valid = async (id: string, signedInAt: number) => (await checkSession(id, "TENANT", { twoStep: false, signedInAt })) !== "ended";
   const works = async (id: string, password: string) =>
     bcrypt.compare(password, (await prisma.user.findUniqueOrThrow({ where: { id } })).passwordHash);
 

@@ -100,7 +100,7 @@ describe.skipIf(!process.env.CI)("two-step login (database)", () => {
     expect(result.ok).toBe(true);
     const row = await prisma.twoStep.findUniqueOrThrow({ where: { userId: id }, include: { recoveryCodes: true } });
     expect(row.recoveryCodes).toHaveLength(10);
-    expect(Buffer.from(row.secret, "base64url").includes(secret)).toBe(false);
+    expect(Buffer.from(row.secret!, "base64url").includes(secret)).toBe(false);
   });
 
   it("never replaces an existing setup", async () => {

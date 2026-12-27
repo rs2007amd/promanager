@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { renderSVG } from "uqr";
 import { auth, signOut } from "@/auth";
 import { LogoIcon } from "@/components/icons";
-import { base32, totpUri } from "@/lib/totp";
-import { hasTwoStep, newSetup } from "@/lib/two-step";
-import { CodeForm, SetupForm } from "./two-step-forms";
+import { SetupSteps, SignInStep } from "@/components/two-step-setup";
+import { getMethods } from "@/lib/passkeys";
+import { hasTwoStep, newSetupInfo } from "@/lib/two-step";
 
 export const metadata: Metadata = {
   title: "Two-step login",
@@ -31,7 +30,11 @@ export default async function TwoStepPage({
           <LogoIcon className="size-5" />
         </span>
 
-        {(await hasTwoStep(id)) ? <CodeForm callbackUrl={callbackUrl} /> : <Setup userId={id} email={email ?? ""} callbackUrl={callbackUrl} />}
+        {(await hasTwoStep(id)) ? (
+          <SignInStep methods={await getMethods(id)} callbackUrl={callbackUrl} />
+        ) : (
+          <SetupSteps initial={newSetupInfo(id, email ?? "")} callbackUrl={callbackUrl} />
+        )}
 
         <form
           action={async () => {
@@ -45,16 +48,5 @@ export default async function TwoStepPage({
         </form>
       </div>
     </main>
-  );
-}
-
-function Setup({ userId, email, callbackUrl }: { userId: string; email: string; callbackUrl?: string }) {
-  const { secret, sealed } = newSetup(userId);
-  const uri = totpUri(secret, email);
-  return (
-    <SetupForm
-      initial={{ sealed, uri, qrSvg: renderSVG(uri, { border: 2 }), key: base32(secret).match(/.{4}/g)!.join(" ") }}
-      callbackUrl={callbackUrl}
-    />
   );
 }
