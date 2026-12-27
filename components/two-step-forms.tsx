@@ -5,10 +5,13 @@ import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import {
   beginSetup,
+  disconnectApp,
+  finishAddApp,
   finishAddDevice,
   makeRecoveryCodes,
   removeDevice,
   removeEverything,
+  startAddApp,
   startAddDevice,
   type BeginState,
 } from "@/app/security-actions";
@@ -16,7 +19,7 @@ import { ConfirmForm, deviceError, type Methods } from "./confirm-form";
 import { FormField } from "./form-field";
 import { FormMessage, SubmitButton } from "./form-status";
 import { RecoveryCodes } from "./recovery-codes";
-import { SetupSteps } from "./two-step-setup";
+import { AppCode, SCAN_THIS, SetupSteps } from "./two-step-setup";
 
 // Keeps the question out of sight until they choose to do this
 function Reveal({ label, danger = false, children }: { label: string; danger?: boolean; children: React.ReactNode }) {
@@ -86,6 +89,43 @@ export function AddDeviceForm({ methods }: { methods: Methods }) {
         error={state.error ?? used?.error}
         label="Confirm it's you"
       />
+    </Reveal>
+  );
+}
+
+export function AddAppForm({ methods }: { methods: Methods }) {
+  // Counted up by Cancel, which starts over with nothing filled in
+  const [round, setRound] = useState(0);
+  return <AddAppSteps key={round} methods={methods} onCancel={() => setRound(round + 1)} />;
+}
+
+function AddAppSteps({ methods, onCancel }: { methods: Methods; onCancel: () => void }) {
+  const [start, startAction, starting] = useActionState(startAddApp, {});
+  const [finish, finishAction, finishing] = useActionState(finishAddApp, {});
+
+  if (start.setup) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm">{SCAN_THIS}</p>
+        <AppCode setup={start.setup} action={finishAction} pending={finishing} error={finish.error} />
+        <button type="button" onClick={onCancel} className="cursor-pointer text-sm text-muted hover:underline">
+          Cancel
+        </button>
+      </div>
+    );
+  }
+  return (
+    <Reveal label="Add an authenticator app">
+      <ConfirmForm name="Add an authenticator app" methods={methods} action={startAction} pending={starting} error={start.error} label="Confirm it's you" />
+    </Reveal>
+  );
+}
+
+export function RemoveAppForm({ methods }: { methods: Methods }) {
+  const [state, action, pending] = useActionState(disconnectApp, {});
+  return (
+    <Reveal label="Remove app">
+      <ConfirmForm name="Remove authenticator app" methods={methods} action={action} pending={pending} error={state.error} label="Confirm and remove app" className="btn btn-danger" />
     </Reveal>
   );
 }

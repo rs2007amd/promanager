@@ -149,8 +149,22 @@ function AppSetup({ setup, step, onCodes, onBack }: { setup: SetupInfo; step: st
   return (
     <div className="space-y-6">
       <Heading step={step} title="Connect your app">
-        Scan this with an authenticator app such as Google Authenticator, Microsoft Authenticator or 1Password.
+        {SCAN_THIS}
       </Heading>
+      <AppCode setup={setup} action={action} pending={pending} error={state.error} />
+      <button type="button" onClick={onBack} className="cursor-pointer text-sm font-medium text-brand hover:underline">
+        Back
+      </button>
+    </div>
+  );
+}
+
+export const SCAN_THIS = "Scan this with an authenticator app such as Google Authenticator, Microsoft Authenticator or 1Password.";
+
+// The QR code, and the first code from the app to prove that it worked
+export function AppCode({ setup, action, pending, error }: { setup: SetupInfo; action: (formData: FormData) => void; pending: boolean; error?: string }) {
+  return (
+    <div className="space-y-6">
       <div className="space-y-3 text-center">
         <div
           role="img"
@@ -169,13 +183,10 @@ function AppSetup({ setup, step, onCodes, onBack }: { setup: SetupInfo; step: st
       </div>
       <form action={action} className="space-y-5">
         <input type="hidden" name="setup" value={setup.sealed} />
-        <CodeInput label="6-digit code from the app" invalid={!!state.error} autoFocus />
-        <FormMessage error={state.error} />
+        <CodeInput label="6-digit code from the app" invalid={!!error} autoFocus />
+        <FormMessage error={error} />
         <SubmitButton pending={pending} label="Continue" pendingLabel="Checking..." className="btn btn-primary w-full py-3" />
       </form>
-      <button type="button" onClick={onBack} className="cursor-pointer text-sm font-medium text-brand hover:underline">
-        Back
-      </button>
     </div>
   );
 }

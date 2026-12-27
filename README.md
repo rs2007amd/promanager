@@ -156,8 +156,8 @@ Online rent all goes to the site's one Stripe account, so only companies with
   is done the session has the role `TWO_STEP_PENDING`, which every check for a real role refuses.
 - Passkeys are checked on the server: the address, the signature, that the device checked the
   person, and a challenge that works once. Only public keys are stored.
-- Adding or removing a device, making new recovery codes and turning two-step login off ask for
-  the second step again. The last device can't be removed.
+- Adding or removing a device or app, making new recovery codes and turning two-step login off ask for
+  the second step again. The last way to confirm can't be removed.
 - An admin can reset the two-step login of a manager or tenant. It ends their sessions and is kept in the history.
 - On the live site, `*.vercel.app` addresses redirect to `NEXT_PUBLIC_APP_URL`, because passkeys only work
   there. The Stripe webhook and scheduled jobs are left out, since they don't follow redirects.

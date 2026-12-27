@@ -10,9 +10,11 @@ import { addPasskey, checkPasskey, deviceName, newPasskeyOptions, removePasskey 
 import { tablesMissing } from "@/lib/property-access";
 import {
   TWO_STEP_LIMIT,
+  addApp,
   checkTwoStepCode,
   hasTwoStep,
   newSetupInfo,
+  removeApp,
   removeTwoStep,
   replaceRecoveryCodes,
   type SetupInfo,
@@ -82,6 +84,37 @@ export async function removeDevice(id: string, _prev: SecurityState, formData: F
   return result === "ok" ? { ok: true } : { error: "This device was already removed." };
 }
 
+export type BeginState = { error?: string; setup?: SetupInfo };
+
+// The QR code is only given after confirming, and an app can't be added without it
+export async function startAddApp(_prev: BeginState, formData: FormData): Promise<BeginState> {
+  const { user } = await requireSignedIn();
+  const error = await confirm(user.id, formData);
+  if (error) return { error };
+  return { setup: newSetupInfo(user.id, user.email ?? "", "add-app") };
+}
+
+export async function finishAddApp(_prev: SecurityState, formData: FormData): Promise<SecurityState> {
+  const { user } = await requireSignedIn();
+  const result = await addApp(user.id, formData.get("setup"), formData.get("code"));
+  if (result === "invalid") {
+    return { error: "That code isn't right. Check that your phone's clock is set automatically, then try the newest code." };
+  }
+  if (result === "expired") return { error: "This took too long. Cancel and start again." };
+  if (result === "exists") return { error: "You already have an app connected. Reload the page." };
+  refresh();
+  return { ok: true };
+}
+
+export async function disconnectApp(_prev: SecurityState, formData: FormData): Promise<SecurityState> {
+  const { user } = await requireSignedIn();
+  const error = await confirm(user.id, formData);
+  if (error) return { error };
+  if ((await removeApp(user.id)) === "last") return { error: "This is your only way to confirm it's you. Add a device first." };
+  refresh();
+  return { ok: true };
+}
+
 // For admins and managers this means choosing again at the next sign-in, which
 // is why they are signed out. For tenants it turns two-step login off.
 export async function removeEverything(_prev: SecurityState, formData: FormData): Promise<SecurityState> {
@@ -93,8 +126,6 @@ export async function removeEverything(_prev: SecurityState, formData: FormData)
   refresh();
   return { ok: true };
 }
-
-export type BeginState = { error?: string; setup?: SetupInfo };
 
 // For tenants, who can turn it on while signed in. Asks for the password, so
 // nobody else can lock them out of their account.

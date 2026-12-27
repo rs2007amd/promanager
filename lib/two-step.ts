@@ -48,24 +48,27 @@ export function unseal(sealed: string, context: string): Buffer | null {
 
 // A new secret for the setup page. The sealed copy travels through the form,
 // so nothing is stored until a code proves the app was set up correctly.
-export function newSetup(userId: string, now = Date.now()): { secret: Buffer; sealed: string } {
+// "setup" turns two-step login on, "add-app" is for someone who has it already.
+type SetupPurpose = "setup" | "add-app";
+
+export function newSetup(userId: string, now = Date.now(), purpose: SetupPurpose = "setup"): { secret: Buffer; sealed: string } {
   const secret = randomBytes(20);
   const expires = Buffer.alloc(8);
   expires.writeBigUInt64BE(BigInt(now + TWO_STEP_MINUTES * 60_000));
-  return { secret, sealed: seal(Buffer.concat([expires, secret]), `setup:${userId}`) };
+  return { secret, sealed: seal(Buffer.concat([expires, secret]), `${purpose}:${userId}`) };
 }
 
 // What the setup screen needs
 export type SetupInfo = { sealed: string; uri: string; qrSvg: string; key: string };
 
-export function newSetupInfo(userId: string, email: string): SetupInfo {
-  const { secret, sealed } = newSetup(userId);
+export function newSetupInfo(userId: string, email: string, purpose?: SetupPurpose): SetupInfo {
+  const { secret, sealed } = newSetup(userId, Date.now(), purpose);
   const uri = totpUri(secret, email);
   return { sealed, uri, qrSvg: renderSVG(uri, { border: 2 }), key: base32(secret).match(/.{4}/g)!.join(" ") };
 }
 
-export function openSetup(userId: string, sealed: unknown, now = Date.now()): Buffer | null {
-  const plain = typeof sealed === "string" ? unseal(sealed, `setup:${userId}`) : null;
+export function openSetup(userId: string, sealed: unknown, now = Date.now(), purpose: SetupPurpose = "setup"): Buffer | null {
+  const plain = typeof sealed === "string" ? unseal(sealed, `${purpose}:${userId}`) : null;
   if (!plain || Number(plain.readBigUInt64BE()) < now) return null;
   return plain.subarray(8);
 }
@@ -133,6 +136,30 @@ export async function finishSetup(
   const step = matchTotpStep(secret, normalizeCode(rawCode));
   if (step === null) return { ok: false, reason: "invalid" };
   return turnOn(userId, { secret: seal(secret, `secret:${userId}`), lastStep: step }, signedInAt);
+}
+
+// Connects an app next to the passkeys someone already has. Never replaces one.
+export async function addApp(userId: string, sealed: unknown, rawCode: unknown): Promise<"ok" | "expired" | "invalid" | "exists"> {
+  const secret = openSetup(userId, sealed, Date.now(), "add-app");
+  if (!secret) return "expired";
+  const step = matchTotpStep(secret, normalizeCode(rawCode));
+  if (step === null) return "invalid";
+  const { count } = await prisma.twoStep.updateMany({
+    where: { userId, secret: null },
+    data: { secret: seal(secret, `secret:${userId}`), lastStep: step },
+  });
+  return count === 1 ? "ok" : "exists";
+}
+
+// Only while a passkey is left to sign in with
+export async function removeApp(userId: string): Promise<"ok" | "last"> {
+  return prisma.$transaction(async (tx) => {
+    // Takes turns with removePasskey, so the two can't leave nothing
+    await tx.$queryRaw`SELECT "userId" FROM "TwoStep" WHERE "userId" = ${userId} FOR UPDATE`;
+    if ((await tx.passkey.count({ where: { userId } })) === 0) return "last";
+    await tx.twoStep.updateMany({ where: { userId }, data: { secret: null } });
+    return "ok";
+  });
 }
 
 export type CodeResult = "ok" | "invalid" | "rate_limited";
