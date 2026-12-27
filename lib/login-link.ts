@@ -15,9 +15,9 @@ export function isLoginLinkEnabled(): boolean {
 }
 
 // "sign-in" links sign someone in; "reset" links let them choose a new
-// password. The kind is part of a reset token's hash, so neither works in
-// place of the other.
-export type LinkKind = "sign-in" | "reset";
+// password; "invite" links let them join a company. The kind is part of the
+// hash, so none works in place of another.
+export type LinkKind = "sign-in" | "reset" | "invite";
 
 // 32 random bytes: the token goes in the email link, and only its hash is
 // stored in the database.
@@ -27,7 +27,7 @@ export function generateLoginToken(kind: LinkKind = "sign-in"): { token: string;
 }
 
 export function hashLoginToken(token: string, kind: LinkKind = "sign-in"): string {
-  return createHash("sha256").update(kind === "reset" ? `reset:${token}` : token).digest("hex");
+  return createHash("sha256").update(kind === "sign-in" ? token : `${kind}:${token}`).digest("hex");
 }
 
 // Rejects anything that can't be a token we issued before it reaches the
@@ -39,7 +39,7 @@ export function isWellFormedLoginToken(raw: unknown): raw is string {
 // The link always points at the configured site, never at the Host header
 // of the request, so a forged request can't make us email a link to
 // someone else's server.
-export function buildLoginLinkUrl(token: string, callbackUrl?: string, kind: LinkKind = "sign-in"): string {
+export function buildLoginLinkUrl(token: string, callbackUrl?: string, kind: "sign-in" | "reset" = "sign-in"): string {
   const base = (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || "http://localhost:3000").replace(
     /\/+$/,
     ""

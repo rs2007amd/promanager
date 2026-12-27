@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { getRemoved } from "@/lib/accounts";
 import { requireAdmin } from "@/lib/authz";
 import { isCompanyDisabled } from "@/lib/company-status";
 import { canBeUnused, toUsage, usageSelect } from "@/lib/disable-unused";
@@ -33,7 +34,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
       accountState: true,
       twoStep: { select: { createdAt: true } },
       companyId: true,
-      company: { select: { name: true } },
+      company: { select: { name: true, ownerId: true } },
       events: { orderBy: { createdAt: "desc" }, take: 20 },
       // Only whether there is one; admins don't see lease details
       tenant: { select: { leases: { where: { status: { in: ["ACTIVE", "PENDING"] } }, select: { id: true }, take: 1 } } },
@@ -60,6 +61,8 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
     : [[], null];
 
   const disabledAt = user.accountState?.disabledAt;
+  const removed = !!disabledAt && (await getRemoved([id])).has(id);
+  const isOwner = user.company?.ownerId === id;
   const hasLease = !!user.tenant?.leases.length;
 
   return (
@@ -68,7 +71,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         title={user.name}
         description={user.email}
         back={{ href: "/admin", label: "All accounts" }}
-        badge={<StatusBadge status={disabledAt ? "DISABLED" : "ACTIVE"} />}
+        badge={<StatusBadge status={removed ? "REMOVED" : disabledAt ? "DISABLED" : "ACTIVE"} />}
       />
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
@@ -90,11 +93,15 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           {isManager && (
             <section className="card space-y-4">
               <h2 className="section-title">Properties</h2>
-              <ChangePropertiesForm
-                action={changeProperties.bind(null, user.id)}
-                properties={properties}
-                current={access}
-              />
+              {isOwner ? (
+                <p className="text-sm text-muted">They own {user.company?.name}, so they always have all of its properties.</p>
+              ) : (
+                <ChangePropertiesForm
+                  action={changeProperties.bind(null, user.id)}
+                  properties={properties}
+                  current={access}
+                />
+              )}
             </section>
           )}
           <section className="space-y-4">
@@ -123,9 +130,11 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
             </section>
           ) : (
             <section className={`${disabledAt ? "card" : "card-danger"} space-y-4`}>
-              <h2 className="section-title">{disabledAt ? "Enable account" : "Disable account"}</h2>
+              <h2 className="section-title">{removed ? "Restore account" : disabledAt ? "Enable account" : "Disable account"}</h2>
               <p className="text-sm text-muted">
-                {disabledAt
+                {removed
+                  ? "They were removed from their company. Enabling the account puts them back, with the same properties as before."
+                  : disabledAt
                   ? "They can sign in again with the same password."
                   : "They are signed out at once and can't sign in. Nothing is deleted, and you can enable the account again."}
               </p>

@@ -147,6 +147,18 @@ export async function createManager(input: {
   }
 }
 
+// Which of these accounts are managers who were removed from their company
+export async function getRemoved(userIds: string[]): Promise<Set<string>> {
+  try {
+    const rows = await prisma.removedManager.findMany({ where: { userId: { in: userIds } }, select: { userId: true } });
+    return new Set(rows.map((r) => r.userId));
+  } catch (error) {
+    // The app can go live a few minutes before the migration
+    if (tablesMissing(error)) return new Set();
+    throw error;
+  }
+}
+
 export type ChangeResult = "ok" | "not_found" | "self" | "not_admin" | "unchanged";
 
 // Disables or enables an account and records who did it
@@ -158,6 +170,8 @@ export async function setAccountDisabled(input: {
 }): Promise<ChangeResult> {
   const { actorId, userId, disabled } = input;
   if (actorId === userId) return "self";
+  // Looked up first, because the table may not be there yet
+  const removed = !disabled && (await getRemoved([userId])).has(userId);
 
   return prisma.$transaction(async (tx) => {
     // Admins take turns here. Otherwise two admins disabling each other at the
@@ -177,6 +191,8 @@ export async function setAccountDisabled(input: {
       create: { userId, disabledAt },
       update: { disabledAt },
     });
+    // Enabling a manager who was removed from their company puts them back
+    if (removed) await tx.removedManager.deleteMany({ where: { userId } });
     // Sign-in links already in their inbox stop working too
     if (disabled) await tx.loginToken.deleteMany({ where: { userId } });
     await tx.accountEvent.create({

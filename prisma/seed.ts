@@ -34,7 +34,7 @@ async function main() {
 
   const { id: companyId } = await prisma.company.create({ data: { name: "ProHome Management", onlinePayments: true } });
 
-  await prisma.user.create({
+  const { id: ownerId } = await prisma.user.create({
     data: {
       name: "Morgan Manager",
       email: "manager@example.com",
@@ -43,6 +43,8 @@ async function main() {
       companyId,
     },
   });
+
+  await prisma.company.update({ where: { id: companyId }, data: { ownerId } });
 
   const oak = await prisma.property.create({
     data: {

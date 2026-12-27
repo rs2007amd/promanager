@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { Badge, StatusBadge } from "@/components/status-badge";
+import { getRemoved } from "@/lib/accounts";
 import { requireAdmin } from "@/lib/authz";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { INACTIVE_DAYS, WARNING_DAYS } from "@/lib/inactivity";
@@ -47,6 +48,7 @@ export default async function AccountsPage({
       select: { id: true, name: true, email: true, role: true, accountState: true, company: { select: { name: true } } },
     }),
   ]);
+  const removed = await getRemoved(users.map((u) => u.id));
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageLink = (n: number) =>
     `/admin?${new URLSearchParams({ q, role: role ?? "", status, page: String(n) }).toString()}`;
@@ -122,7 +124,7 @@ export default async function AccountsPage({
                   </td>
                   <td className="text-muted">{u.company?.name ?? "—"}</td>
                   <td>
-                    <StatusBadge status={u.accountState?.disabledAt ? "DISABLED" : "ACTIVE"} />
+                    <StatusBadge status={removed.has(u.id) ? "REMOVED" : u.accountState?.disabledAt ? "DISABLED" : "ACTIVE"} />
                   </td>
                   <td className="whitespace-nowrap text-muted">{formatLastActive(u.accountState?.lastActiveAt)}</td>
                 </tr>

@@ -77,7 +77,7 @@ export function describeAccess(names: string[] | null): string {
   return names.length ? `Only ${names.join(", ")}` : "No properties";
 }
 
-export type AccessResult = "ok" | "not_found" | "not_admin" | "unchanged" | "not_ready";
+export type AccessResult = "ok" | "not_found" | "not_admin" | "owner" | "unchanged" | "not_ready";
 
 // Sets which properties a manager has and records who did it. `selected` null
 // means all. Properties of another company are left out. `shown` is what the admin could choose from: a property added
@@ -98,6 +98,8 @@ export async function setManagerProperties(input: {
       if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
       const manager = await tx.user.findUnique({ where: { id: managerId }, select });
       if (manager?.role !== "MANAGER" || !manager.companyId) return "not_found";
+      // An owner always has them all
+      if (selected && (await tx.company.count({ where: { ownerId: managerId } })) > 0) return "owner";
 
       const where = { userId: managerId };
       const wasLimited = (await tx.managerLimit.count({ where })) > 0;
@@ -152,6 +154,22 @@ export async function getPropertyManagers({ id: propertyId, companyId }: { id: s
     orderBy: { name: "asc" },
   });
   return managers.map((m) => ({ id: m.id, name: m.name, hasAll: !m.managerLimit }));
+}
+
+// Who a property can still be shared with: active managers of the same company
+// who don't have it yet
+export async function getShareChoices({ id: propertyId, companyId }: { id: string; companyId: string }) {
+  return prisma.user.findMany({
+    where: {
+      role: "MANAGER",
+      companyId,
+      managerLimit: { isNot: null },
+      propertyAccess: { none: { propertyId } },
+      NOT: { accountState: { disabledAt: { not: null } } },
+    },
+    select: { name: true, email: true },
+    orderBy: { name: "asc" },
+  });
 }
 
 export type ShareResult = "ok" | "not_found" | "no_manager" | "already";
