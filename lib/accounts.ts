@@ -19,6 +19,7 @@ type Account = {
 const accountSelect = {
   role: true,
   accountState: { select: { disabledAt: true, lastActiveAt: true } },
+  passwordChange: { select: { changedAt: true, keptSignIn: true } },
 } satisfies Prisma.UserSelect;
 
 export async function getAccount(userId: string): Promise<Account | null> {
@@ -26,20 +27,21 @@ export async function getAccount(userId: string): Promise<Account | null> {
   const user = await prisma.user
     .findUnique({
       where,
-      select: { ...accountSelect, passwordChange: { select: { changedAt: true, keptSignIn: true } } },
+      select: { ...accountSelect, company: { select: { disabled: true } } },
     })
     .catch(async (error) => {
       // The app can go live a few minutes before the migration that adds the
-      // PasswordChange table. Nobody has changed a password yet, so carry on
-      // without it. Whether the account is disabled is still checked.
+      // DisabledCompany table. No company is disabled yet, so carry on without
+      // it. Everything about the account itself is still checked.
       if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2021") throw error;
       const found = await prisma.user.findUnique({ where, select: accountSelect });
-      return found && { ...found, passwordChange: null };
+      return found && { ...found, company: null };
     });
   if (!user) return null;
   return {
     role: user.role,
-    disabledAt: user.accountState?.disabledAt ?? null,
+    // Managers of a disabled company are shut out too; its tenants can still look
+    disabledAt: user.accountState?.disabledAt ?? (user.role === "MANAGER" ? user.company?.disabled?.disabledAt : null) ?? null,
     lastActiveAt: user.accountState?.lastActiveAt ?? null,
     passwordChange: user.passwordChange,
   };
@@ -49,8 +51,8 @@ export async function isDisabled(userId: string): Promise<boolean> {
   return !!(await getAccount(userId))?.disabledAt;
 }
 
-// Runs for every signed-in request. False ends the session: the account was
-// disabled or deleted, its role changed, or its password was changed in
+// Runs for every signed-in request. False ends the session: the account (or a
+// manager's company) was disabled, the account was deleted, its role changed, or its password was changed in
 // another session.
 export async function sessionStillValid(
   userId: string,

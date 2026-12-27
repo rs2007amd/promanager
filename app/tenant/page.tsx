@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { ArrowRightIcon, CheckIcon, CreditCardIcon, HomeIcon, WrenchIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { getTenantCompany } from "@/lib/company-status";
 import { prisma } from "@/lib/prisma";
 
 export default async function TenantHome() {
@@ -13,7 +14,7 @@ export default async function TenantHome() {
   const lease = await prisma.lease.findFirst({
     where: { status: "ACTIVE", tenant: { userId: session.user.id } },
     include: {
-      unit: { include: { property: { include: { company: { select: { name: true, onlinePayments: true } } } } } },
+      unit: { include: { property: true } },
       payments: {
         where: { status: { in: ["PENDING", "FAILED"] } },
         orderBy: { dueDate: "asc" },
@@ -38,7 +39,7 @@ export default async function TenantHome() {
     );
   }
 
-  const { company } = lease.unit.property;
+  const company = await getTenantCompany(session.user.id);
   const nextDue = lease.payments[0];
   const overdue = nextDue ? nextDue.dueDate < new Date() : false;
   const fmt = (d: Date) =>
@@ -66,7 +67,7 @@ export default async function TenantHome() {
               href="/tenant/payments"
               className="btn bg-white text-indigo-700 shadow-sm hover:bg-white/90"
             >
-              <CreditCardIcon /> {company.onlinePayments ? "Pay now" : "See payments"}
+              <CreditCardIcon /> {company?.canPayOnline ? "Pay now" : "See payments"}
             </Link>
           </div>
         </section>
@@ -96,7 +97,7 @@ export default async function TenantHome() {
               {lease.unit.property.address}, {lease.unit.property.city}, {lease.unit.property.state}{" "}
               {lease.unit.property.zip}
             </p>
-            <p className="text-sm text-muted">Managed by {company.name}</p>
+            {company && <p className="text-sm text-muted">Managed by {company.name}</p>}
           </div>
           <dl className="grid grid-cols-2 gap-3 border-t border-line pt-4 text-sm">
             <div>
@@ -121,13 +122,13 @@ export default async function TenantHome() {
             href="/tenant/payments"
             icon={<CreditCardIcon className="size-5" />}
             title="Payments"
-            text={company.onlinePayments ? "See your rent history and pay online" : "See your rent history"}
+            text={company?.canPayOnline ? "See your rent history and pay online" : "See your rent history"}
           />
           <QuickLink
             href="/tenant/maintenance"
             icon={<WrenchIcon className="size-5" />}
-            title="Need a repair?"
-            text="Submit a maintenance request"
+            title={company?.disabled ? "Repairs" : "Need a repair?"}
+            text={company?.disabled ? "See your maintenance requests" : "Submit a maintenance request"}
           />
         </div>
       </div>

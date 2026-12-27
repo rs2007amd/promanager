@@ -29,8 +29,10 @@ export function toUsage(user: Prisma.UserGetPayload<{ select: typeof usageSelect
 }
 
 // Enabled managers, and enabled tenants who don't need their account: no
-// active or upcoming lease, and no rent left to pay
+// active or upcoming lease, and no rent left to pay. Not while their company is
+// disabled, when managers can't sign in to show they use it.
 export const canBeUnused = {
+  company: { disabled: null },
   NOT: { accountState: { disabledAt: { not: null } } },
   OR: [
     { role: "MANAGER" },

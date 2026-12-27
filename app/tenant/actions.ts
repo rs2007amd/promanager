@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { isCompanyDisabled } from "@/lib/company-status";
 import { prisma } from "@/lib/prisma";
 import { requireLeaseAccess } from "@/lib/authz";
 import { closeCheckoutSession, getStripe } from "@/lib/stripe";
@@ -19,7 +20,7 @@ export async function createRentCheckout(paymentId: string) {
 
   // Online rent all goes to one Stripe account, so not every company has it
   const { company } = payment.lease.unit.property;
-  if (!company.onlinePayments) throw new Error("Online payments are not available for this home");
+  if (!company.onlinePayments || (await isCompanyDisabled(company.id))) throw new Error("Online payments are not available for this home");
 
   const stripe = getStripe();
 

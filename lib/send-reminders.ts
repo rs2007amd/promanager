@@ -13,6 +13,7 @@ const fmtMonth = (d: Date) =>
   d.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
 // Emails tenants about rent that is coming due, due today, or overdue.
+// Tenants of a disabled company get none.
 // Safe to run repeatedly: each kind of reminder is sent once per charge.
 export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereInput = {}) {
   const today = startOfDayUtc(now);
@@ -21,7 +22,7 @@ export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereI
   const payments = await prisma.payment.findMany({
     where: {
       status: { in: ["PENDING", "FAILED"] },
-      lease: { status: "ACTIVE", unit: { property: { company: only } } },
+      lease: { status: "ACTIVE", unit: { property: { company: { AND: [only, { disabled: null }] } } } },
       // Wide enough for every reminder kind (3 days ahead to 14 days back)
       dueDate: {
         gte: new Date(today.getTime() - 14 * DAY_MS),

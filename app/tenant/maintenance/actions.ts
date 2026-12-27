@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { RequestStatus } from "@/lib/generated/prisma/enums";
 import { auth } from "@/auth";
+import { getTenantCompany } from "@/lib/company-status";
 import { PHOTO_TYPES, photosReady, savePhoto } from "@/lib/photos";
 import { prisma } from "@/lib/prisma";
 import { requireManagerFilters } from "@/lib/authz";
@@ -24,6 +25,11 @@ export async function submitMaintenanceRequest(
   const session = await auth();
   if (!session || session.user.role !== "TENANT") {
     return { error: "Not allowed" };
+  }
+
+  const company = await getTenantCompany(session.user.id);
+  if (!company || company.disabled) {
+    return { error: "Repair requests can't be sent here right now. Please contact your property manager directly." };
   }
 
   const parsed = schema.safeParse({

@@ -48,18 +48,52 @@ enum RequestStatus {
 // from their property, so records can't disagree. The database refuses to move
 // an account or property to another company, and a lease between two of them.
 model Company {
-  id             String     @id @default(cuid())
-  name           String     @unique
+  id             String           @id @default(cuid())
+  name           String           @unique
   // All online rent goes to the site's one Stripe account
-  onlinePayments Boolean    @default(false)
+  onlinePayments Boolean          @default(false)
   // For the record only: owning a company gives no extra access
   ownerId        String?
-  owner          User?      @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  createdAt      DateTime   @default(now())
+  owner          User?            @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt      DateTime         @default(now())
   users          User[]
   properties     Property[]
+  disabled       DisabledCompany?
+  events         CompanyEvent[]
 
   @@index([ownerId])
+}
+
+// A row means the company is disabled. A table of its own, so sign-in keeps
+// working while this migration is still being applied.
+model DisabledCompany {
+  companyId  String   @id
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  disabledAt DateTime @default(now())
+}
+
+enum CompanyAction {
+  CREATED
+  RENAMED
+  OWNER_CHANGED
+  DISABLED
+  ENABLED
+}
+
+// Which admin added, changed, disabled or enabled a company. The name is the
+// one it had after the change.
+model CompanyEvent {
+  id          String        @id @default(cuid())
+  action      CompanyAction
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyName String
+  actorEmail  String
+  detail      String?
+  createdAt   DateTime      @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([createdAt])
 }
 
 model User {

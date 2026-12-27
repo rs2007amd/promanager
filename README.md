@@ -136,6 +136,10 @@ Online rent all goes to the site's one Stripe account, so only companies with
   Units, leases, payments and requests get their company from the property. The database
   refuses to change it, and refuses a lease between two companies.
 - An email can only have one account, so nobody can be in two companies.
+- An admin can disable a company. Its managers can't sign in, its tenants can look but not
+  pay online or send requests, and rent charges and reminder emails stop. Leases still end on
+  their end date. Nothing is deleted. Enabling it adds the current month's rent if it was skipped, not earlier months.
+- Which admin added, renamed, disabled or enabled a company, or changed its owner, is kept in the history.
 - Admins are above all companies. They see names and counts, not leases or payments.
 
 ## Security notes

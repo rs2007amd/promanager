@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createManager, setAccountDisabled, type ChangeResult } from "@/lib/accounts";
 import { requireAdmin } from "@/lib/authz";
+import { isCompanyDisabled } from "@/lib/company-status";
 import type { FormState } from "@/lib/form-state";
 import { prisma } from "@/lib/prisma";
 import { setManagerProperties, tablesMissing, type AccessResult } from "@/lib/property-access";
@@ -49,6 +50,7 @@ export async function addManager(_prev: FormState, formData: FormData): Promise<
     select: { id: true, name: true },
   });
   if (!company) return refuse({ companyId: ["Choose a company"] });
+  if (await isCompanyDisabled(company.id)) return refuse({ companyId: ["This company is disabled. Enable it first."] });
 
   const propertyIds = readAccess(formData);
   if (propertyIds === undefined) return { error: "Choose which properties they can work with.", values };

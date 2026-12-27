@@ -3,7 +3,7 @@ import { monthStart } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 
 // Adds this month's rent charge to every active lease. Safe to run twice.
-// Each company is done on its own, so a problem with one doesn't stop the others.
+// Disabled companies are skipped. Each company is done on its own, so a problem with one doesn't stop the others.
 export async function generateRent(now = new Date(), only: Prisma.CompanyWhereInput = {}) {
   const period = monthStart(now);
   const year = period.getUTCFullYear();
@@ -11,7 +11,7 @@ export async function generateRent(now = new Date(), only: Prisma.CompanyWhereIn
   const monthEnd = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59));
 
   const result = { created: 0, failed: 0 };
-  const companies = await prisma.company.findMany({ where: only, select: { id: true } });
+  const companies = await prisma.company.findMany({ where: { AND: [only, { disabled: null }] }, select: { id: true } });
 
   for (const { id: companyId } of companies) {
     try {

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { Nav } from "@/components/nav";
+import { getTenantCompany } from "@/lib/company-status";
 
 export default async function TenantLayout({
   children,
@@ -9,6 +10,7 @@ export default async function TenantLayout({
 }) {
   const session = await auth();
   if (!session || session.user.role !== "TENANT") redirect("/login");
+  const company = await getTenantCompany(session.user.id);
 
   return (
     <>
@@ -23,6 +25,12 @@ export default async function TenantLayout({
           { href: "/tenant/security", label: "Security" },
         ]}
       />
+      {company?.disabled && (
+        <p role="status" className="border-b border-line bg-warning-soft px-4 py-2 text-center text-sm text-warning">
+          {company.name} isn&apos;t active here right now. You can see your lease, payments and requests, but not pay
+          online or send new requests. Please contact your property manager directly.
+        </p>
+      )}
       {children}
     </>
   );

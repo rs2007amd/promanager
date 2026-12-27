@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { CreditCardIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { getTenantCompany } from "@/lib/company-status";
 import { prisma } from "@/lib/prisma";
 import { createRentCheckout } from "../actions";
 
@@ -9,17 +10,13 @@ export default async function TenantPayments() {
   const session = await auth();
   if (!session) return null;
 
-  const [payments, account] = await Promise.all([
+  const [payments, company] = await Promise.all([
     prisma.payment.findMany({
       where: { lease: { tenant: { userId: session.user.id } } },
       orderBy: { periodMonth: "desc" },
     }),
-    prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { company: { select: { name: true, onlinePayments: true } } },
-    }),
+    getTenantCompany(session.user.id),
   ]);
-  const company = account?.company;
   const now = new Date();
 
   return (
@@ -74,7 +71,7 @@ export default async function TenantPayments() {
                       <StatusBadge status={status} />
                     </td>
                     <td className="text-right">
-                      {unpaid && company?.onlinePayments && (
+                      {unpaid && company?.canPayOnline && (
                         <form action={createRentCheckout.bind(null, p.id)}>
                           <button className="btn btn-primary btn-sm">Pay rent</button>
                         </form>

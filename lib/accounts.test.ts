@@ -12,11 +12,13 @@ afterEach(() => vi.restoreAllMocks());
 describe("before the migration has run", () => {
   const dbError = (code: string) => new Prisma.PrismaClientKnownRequestError("x", { code, clientVersion: "x" });
 
-  it("still sees that an account is disabled while the password table is missing", async () => {
+  const change = { changedAt: new Date(5), keptSignIn: new Date(-1) };
+
+  it("still sees that an account is disabled while the company table is missing", async () => {
     vi.spyOn(prisma.user, "findUnique")
       .mockRejectedValueOnce(dbError("P2021"))
-      .mockResolvedValueOnce({ role: "TENANT", accountState: { disabledAt: new Date(0), lastActiveAt: null } } as never);
-    expect(await getAccount("x")).toEqual({ role: "TENANT", disabledAt: new Date(0), lastActiveAt: null, passwordChange: null });
+      .mockResolvedValueOnce({ role: "TENANT", accountState: { disabledAt: new Date(0), lastActiveAt: null }, passwordChange: change } as never);
+    expect(await getAccount("x")).toEqual({ role: "TENANT", disabledAt: new Date(0), lastActiveAt: null, passwordChange: change });
   });
 
   it("does not hide any other database problem", async () => {
