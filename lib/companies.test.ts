@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { addManager, changeProperties } from "@/app/admin/accounts/actions";
-import { createCompany, updateCompany } from "@/app/admin/companies/actions";
+import { changeCompanyStatus, createCompany, updateCompany } from "@/app/admin/companies/actions";
+import CompaniesPage from "@/app/admin/companies/page";
+import HistoryPage from "@/app/admin/history/page";
 import { changeCreator } from "@/app/admin/properties/actions";
 import { GET as getPhoto } from "@/app/api/photos/[id]/route";
 import { createLease, endLease, markPaymentPaid } from "@/app/manager/leases/actions";
@@ -30,7 +32,11 @@ import TenantPage from "@/app/manager/tenants/[id]/page";
 import TenantsPage from "@/app/manager/tenants/page";
 import { createRentCheckout } from "@/app/tenant/actions";
 import { submitMaintenanceRequest, updateRequestStatus } from "@/app/tenant/maintenance/actions";
+import TenantMaintenance from "@/app/tenant/maintenance/page";
+import TenantHome from "@/app/tenant/page";
 import TenantPayments from "@/app/tenant/payments/page";
+import { isDisabled, sessionStillValid } from "./accounts";
+import { canBeUnused } from "./disable-unused";
 import { expireLeases } from "./expire-leases";
 import { generateRent } from "./generate-rent";
 import { prisma } from "./prisma";
@@ -364,6 +370,95 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     expect(await save(admin, `Renamed ${tag}`)).toEqual({ ok: true });
     expect(await prisma.company.findUnique({ where: { id: third.id } })).toMatchObject({ name: `Renamed ${tag}`, ownerId: admin });
     expect(await updateCompany(a.company.id, {}, form({ name: a.company.name, ownerId: a.all.id }))).toEqual({ ok: true });
+
+    // Who did what is kept, also for a save that changed nothing (no entry)
+    expect(await save(admin, `Renamed ${tag}`)).toEqual({ ok: true });
+    const events = await prisma.companyEvent.findMany({ where: { companyId: third.id }, orderBy: { createdAt: "asc" } });
+    const email = `admin@${tag}.test`;
+    expect(events.map((e) => [e.action, e.actorEmail, e.detail])).toEqual([
+      ["CREATED", email, null],
+      ["RENAMED", email, `Was ${name}`],
+      ["OWNER_CHANGED", email, `${email} (was not recorded)`],
+    ]);
+    expect(await show(CompaniesPage())).toContain(`Added by: ${email}`);
+    expect(await show(HistoryPage())).toContain("renamed the company");
+  });
+
+  it("disables one company only, and enabling brings everything back", async () => {
+    const only = { name: { endsWith: tag } };
+    const setStatus = (disabled: boolean, reason = "") => changeCompanyStatus(b.company.id, disabled, {}, form({ reason }));
+    const valid = (user: { id: string; role: "ADMIN" | "MANAGER" | "TENANT" }) =>
+      sessionStillValid(user.id, user.role, { signedIn: false, signedInAt: Date.now() });
+    const unused = (user: { id: string }) => prisma.user.count({ where: { AND: [canBeUnused, { id: user.id }] } });
+    const charges = (w: World) => prisma.payment.count({ where: { leaseId: w.lease.id, periodMonth: month } });
+    const repair = () => submitMaintenanceRequest({}, form({ title: "Broken door", description: "It does not close" }));
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    await prisma.payment.updateMany({ where: { id: { in: [a.payment.id, b.payment.id] } }, data: { dueDate: today, status: "PENDING" } });
+    // So that being disabled is the only reason B's tenant can't pay
+    await prisma.company.update({ where: { id: b.company.id }, data: { onlinePayments: true } });
+    for (const user of [b.all, b.tenantUser]) {
+      await prisma.loginToken.create({ data: { userId: user.id, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + day) } });
+      await prisma.inactivityWarning.create({ data: { userId: user.id, sentAt: now } });
+    }
+    const before = await snapshot(b);
+
+    as(a.all.id);
+    await expect(setStatus(true)).rejects.toThrow("Forbidden");
+    as(admin, "ADMIN");
+    expect(await changeCompanyStatus("nothing", true, {}, form({}))).toEqual({ error: "Company not found." });
+    expect(await setStatus(true, "x".repeat(201))).toMatchObject({ error: expect.stringContaining("200") });
+    expect(await setStatus(true, "Contract ended")).toEqual({ ok: true });
+    expect(await setStatus(true)).toMatchObject({ error: expect.stringContaining("already changed") });
+    expect(await snapshot(b)).toEqual(before);
+
+    // Managers are out, and their emailed links too; everyone else isn't
+    for (const manager of [b.all, b.limited]) {
+      expect(await valid(manager)).toBe(false);
+      expect(await isDisabled(manager.id)).toBe(true);
+      expect(await unused(manager)).toBe(0);
+    }
+    for (const user of [a.all, a.limited, a.tenantUser, b.tenantUser]) expect(await valid(user)).toBe(true);
+    expect(await prisma.loginToken.count({ where: { userId: b.all.id } })).toBe(0);
+    expect(await prisma.loginToken.count({ where: { userId: b.tenantUser.id } })).toBe(1);
+
+    // Tenants can look, but not pay or send requests
+    as(b.tenantUser.id, "TENANT");
+    expect(await show(TenantHome())).toContain(b.property.name);
+    expect(await show(TenantPayments())).not.toContain("Pay rent");
+    const repairs = await show(TenantMaintenance());
+    expect(repairs).toContain(b.request.title);
+    expect(repairs).not.toContain("New request");
+    expect(await photo(b.request.id)).toBe(200);
+    await expect(createRentCheckout(b.payment.id)).rejects.toThrow("not available");
+    expect(await repair()).toMatchObject({ error: expect.stringContaining("contact your property manager") });
+    expect(checkout).not.toHaveBeenCalled();
+
+    // Jobs skip it
+    await generateRent(now, only);
+    await sendReminders(now, only);
+    expect([await charges(a), await charges(b)]).toEqual([1, 0]);
+    expect(sendEmail.mock.calls.map(([m]) => m.to)).toEqual([a.tenantUser.email]);
+
+    // No new managers for it, and admins see what happened
+    as(admin, "ADMIN");
+    const manager = { name: "Late", email: `late@${tag}.test`, companyId: b.company.id, access: "all" };
+    expect((await addManager({}, form(manager))).fieldErrors?.companyId?.[0]).toContain("disabled");
+    expect(await show(HistoryPage())).toContain("Reason: Contract ended");
+
+    // Back as it was, with this month's rent and no stale "unused" warning
+    expect(await setStatus(false)).toEqual({ ok: true });
+    expect(await valid(b.all)).toBe(true);
+    expect(await unused(b.all)).toBe(1);
+    expect(await prisma.inactivityWarning.count({ where: { user: { companyId: b.company.id } } })).toBe(0);
+    expect(await charges(b)).toBe(1);
+    as(b.tenantUser.id, "TENANT");
+    expect(await repair()).toEqual({ ok: true });
+    await expect(createRentCheckout(b.payment.id)).rejects.toThrow("redirect https://stripe.test");
+
+    await prisma.company.update({ where: { id: b.company.id }, data: { onlinePayments: false } });
+    const ids = { in: [a.lease.id, b.lease.id] };
+    await prisma.payment.deleteMany({ where: { leaseId: ids, periodMonth: month } });
+    await prisma.reminderLog.deleteMany({ where: { payment: { leaseId: ids } } });
   });
 
   it("keeps admins from mixing companies by mistake", async () => {

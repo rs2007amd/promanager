@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { ImageIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { getTenantCompany } from "@/lib/company-status";
 import { prisma } from "@/lib/prisma";
 import { RequestForm } from "./request-form";
 
@@ -10,6 +11,7 @@ export default async function TenantMaintenance() {
   const session = await auth();
   if (!session) redirect("/login");
 
+  const company = await getTenantCompany(session.user.id);
   const requests = await prisma.maintenanceRequest.findMany({
     where: { tenant: { userId: session.user.id } },
     orderBy: { createdAt: "desc" },
@@ -19,10 +21,12 @@ export default async function TenantMaintenance() {
     <main className="page-narrow">
       <PageHeader title="Maintenance" description="Tell us what needs fixing and track progress." />
 
-      <section className="card space-y-4">
-        <h2 className="section-title">New request</h2>
-        <RequestForm />
-      </section>
+      {company && !company.disabled && (
+        <section className="card space-y-4">
+          <h2 className="section-title">New request</h2>
+          <RequestForm />
+        </section>
+      )}
 
       <section className="space-y-4">
         <h2 className="section-title">Your requests</h2>

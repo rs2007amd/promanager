@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { requireAdmin } from "@/lib/authz";
+import { getCompanyEvents } from "@/lib/companies";
+import { getDisabledCompanies } from "@/lib/company-status";
 import { prisma } from "@/lib/prisma";
-import { createCompany, updateCompany } from "./actions";
-import { AddCompanyForm, CompanyForm } from "./company-forms";
+import { formatDateTime } from "../format";
+import { changeCompanyStatus, createCompany, updateCompany } from "./actions";
+import { AddCompanyForm, CompanyForm, CompanyStatusForm } from "./company-forms";
 
 export const metadata: Metadata = { title: "Companies" };
 
@@ -13,7 +17,7 @@ export default async function CompaniesPage() {
   await requireAdmin();
 
   // Counts only; admins don't see leases or payments
-  const [companies, people, tenants] = await Promise.all([
+  const [companies, people, tenants, disabledCompanies, created] = await Promise.all([
     prisma.company.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { properties: true } } } }),
     prisma.user.findMany({
       where: { role: { in: ["ADMIN", "MANAGER"] } },
@@ -21,7 +25,10 @@ export default async function CompaniesPage() {
       orderBy: { name: "asc" },
     }),
     prisma.user.groupBy({ by: ["companyId"], where: { role: "TENANT" }, _count: true }),
+    getDisabledCompanies(),
+    getCompanyEvents({ action: "CREATED" }),
   ]);
+  const addedBy = new Map(created.map((e) => [e.companyId, e]));
   const tenantsOf = new Map(tenants.map((t) => [t.companyId, t._count]));
 
   return (
@@ -45,10 +52,15 @@ export default async function CompaniesPage() {
             const owners = people.filter(
               (p) => p.id === c.ownerId || ((p.role === "ADMIN" || p.companyId === c.id) && !p.accountState?.disabledAt)
             );
+            const disabledAt = disabledCompanies.get(c.id);
+            const added = addedBy.get(c.id);
             return (
               <li key={c.id} className="card space-y-4">
                 <div>
-                  <h2 className="section-title break-words">{c.name}</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="section-title min-w-0 break-words">{c.name}</h2>
+                    <StatusBadge status={disabledAt ? "DISABLED" : "ACTIVE"} />
+                  </div>
                   <p className="text-sm text-muted">
                     {[
                       plural(managers.length, "manager", "managers"),
@@ -56,6 +68,10 @@ export default async function CompaniesPage() {
                       plural(c._count.properties, "property", "properties"),
                       c.onlinePayments ? "rent paid online or by hand" : "rent paid by hand only",
                     ].join(" · ")}
+                  </p>
+                  <p className="break-words text-xs text-muted">
+                    Added by: {added ? `${added.actorEmail}, ${formatDateTime(added.createdAt)}` : "Not recorded"}
+                    {disabledAt && ` · Disabled ${formatDateTime(disabledAt)}`}
                   </p>
                 </div>
                 <CompanyForm
@@ -67,6 +83,13 @@ export default async function CompaniesPage() {
                     id: o.id,
                     label: `${o.name} (${o.email})${o.role === "ADMIN" ? ", admin" : ""}${o.accountState?.disabledAt ? ", disabled" : ""}`,
                   }))}
+                />
+                <CompanyStatusForm
+                  key={String(!!disabledAt)}
+                  action={changeCompanyStatus.bind(null, c.id, !disabledAt)}
+                  id={c.id}
+                  name={c.name}
+                  disabled={!!disabledAt}
                 />
               </li>
             );

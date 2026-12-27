@@ -20,6 +20,36 @@ export function AddCompanyForm({ action }: { action: Action }) {
   );
 }
 
+export function CompanyStatusForm({ action, id, name, disabled }: { action: Action; id: string; name: string; disabled: boolean }) {
+  const [state, formAction, pending] = useActionState(action, {});
+
+  return (
+    <details className="border-t border-line pt-4">
+      <summary className="cursor-pointer text-sm font-medium">{disabled ? "Enable this company" : "Disable this company"}</summary>
+      <form action={formAction} className="mt-3 space-y-4">
+        <p className="text-sm text-muted">
+          {disabled
+            ? "Managers can sign in again, and tenants can pay and send requests as before. Rent charges and reminders start again, including this month's rent. Earlier months that were skipped are not charged."
+            : "Its managers are signed out at once and can't sign in. Its tenants can still see their lease, payments and requests, but can't pay online or send new requests. New rent charges and reminder emails stop. Nothing is deleted, and you can enable it again."}
+        </p>
+        <div className="space-y-1.5">
+          <label htmlFor={`reason-${id}`} className="label">
+            Reason <span className="ml-1 font-normal text-muted">(optional)</span>
+          </label>
+          <input id={`reason-${id}`} name="reason" maxLength={200} className="input" />
+          <p className="text-xs text-muted">Kept in the history</p>
+        </div>
+        <FormMessage error={state.error} />
+        <SubmitButton
+          pending={pending}
+          label={`${disabled ? "Enable" : "Disable"} ${name}`}
+          className={`btn ${disabled ? "btn-primary" : "btn-danger"}`}
+        />
+      </form>
+    </details>
+  );
+}
+
 export function CompanyForm({
   action,
   id,

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireAdmin } from "@/lib/authz";
+import { isCompanyDisabled } from "@/lib/company-status";
 import { canBeUnused, toUsage, usageSelect } from "@/lib/disable-unused";
 import { disableDate } from "@/lib/inactivity";
 import { prisma } from "@/lib/prisma";
@@ -37,6 +38,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
     },
   });
   if (!user) notFound();
+  const companyDisabled = !!user.companyId && (await isCompanyDisabled(user.companyId));
 
   // Set while a warning about not using the account is in effect
   const unused = await prisma.user.findFirst({ where: { AND: [canBeUnused, { id }] }, select: usageSelect });
@@ -72,7 +74,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           <section className="card">
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
               <Detail label="Role">{roleLabels[user.role]}</Detail>
-              {user.company && <Detail label="Company">{user.company.name}</Detail>}
+              {user.company && <Detail label="Company">{`${user.company.name}${companyDisabled ? " (disabled)" : ""}`}</Detail>}
               <Detail label="Last active">{formatLastActive(user.accountState?.lastActiveAt)}</Detail>
               <Detail label="Created">{formatDateTime(user.createdAt)}</Detail>
               {disabledAt && <Detail label="Disabled">{formatDateTime(disabledAt)}</Detail>}
