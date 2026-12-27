@@ -19,9 +19,9 @@ import { createTenant, deleteTenant, resetTenantPassword, updateTenant } from "@
 import { createRentCheckout } from "@/app/tenant/actions";
 import { updateRequestStatus } from "@/app/tenant/maintenance/actions";
 import { getDashboardStats } from "./dashboard";
-import { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
 import { getManagerFilters, getManagerProperties, getPropertyCreator, getPropertyManagers, setManagerProperties } from "./property-access";
+import { testCompany } from "./test-company";
 
 const signedIn = vi.hoisted(() => ({ id: "", role: "MANAGER" }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { ...signedIn } }) }));
@@ -49,17 +49,26 @@ it("every manager page and action that reads the database uses the manager's fil
   expect(reading.filter(([, code]) => !code.includes("requireManagerFilters()")).map(([f]) => f)).toEqual([]);
 });
 
-describe("when the tables can't be read", () => {
-  const dbError = (code: string) => new Prisma.PrismaClientKnownRequestError("x", { code, clientVersion: "x" });
+describe("when a manager's company isn't known", () => {
+  const found = (user: unknown) => vi.spyOn(prisma.user, "findUnique").mockResolvedValue(user as never);
 
-  it("leaves managers as they were until the migration has run", async () => {
-    vi.spyOn(prisma.managerLimit, "count").mockRejectedValue(dbError("P2021"));
-    expect(await getManagerFilters("x")).toMatchObject({ limited: false, property: {}, tenant: {} });
+  it("refuses instead of showing everything", async () => {
+    for (const user of [null, { role: "MANAGER", companyId: null, managerLimit: null }, { role: "ADMIN", companyId: null }]) {
+      found(user);
+      await expect(getManagerFilters("x")).rejects.toThrow("Forbidden");
+    }
+    vi.spyOn(prisma.user, "findUnique").mockRejectedValue(new Error("offline"));
+    await expect(getManagerFilters("x")).rejects.toThrow("offline");
   });
 
-  it("refuses on any other database problem", async () => {
-    vi.spyOn(prisma.managerLimit, "count").mockRejectedValue(dbError("P1001"));
-    await expect(getManagerFilters("x")).rejects.toThrow();
+  it("puts the company in every filter", async () => {
+    for (const managerLimit of [null, { userId: "x" }]) {
+      found({ role: "MANAGER", companyId: "c1", managerLimit });
+      const { property, unit, lease, payment, request, tenant, editableTenant } = await getManagerFilters("x");
+      for (const filter of [property, unit, lease, payment, request, tenant, editableTenant]) {
+        expect(JSON.stringify(filter)).toContain('"companyId":"c1"');
+      }
+    }
   });
 });
 
@@ -71,7 +80,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
   const today = new Date().toISOString().slice(0, 10);
 
   const addUser = async (role: "ADMIN" | "MANAGER") =>
-    (await prisma.user.create({ data: { name: role, email: `${randomUUID()}@${tag}.test`, passwordHash: "x", role } })).id;
+    (await prisma.user.create({ data: { name: role, email: `${randomUUID()}@${tag}.test`, passwordHash: "x", role, companyId: await testCompany(tag, role) } })).id;
   const addProperty = async (name: string) =>
     (
       await prisma.property.create({
@@ -82,6 +91,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
           state: "AL",
           zip: "36104",
           propertyType: "House",
+          companyId: (await testCompany(tag))!,
           units: { create: { unitNumber: "1", bedrooms: 1, bathrooms: 1, monthlyRent: 500 } },
         },
         include: { units: true },
@@ -93,6 +103,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
         name: "Ten",
         email: `${randomUUID()}@${tag}.test`,
         passwordHash: "x",
+        companyId: await testCompany(tag),
         tenant: { create: addedBy ? { addition: { create: { managerId: addedBy } } } : {} },
       },
       include: { tenant: true },
@@ -151,6 +162,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
     await prisma.property.deleteMany({ where: property });
     await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: `${tag}.test` } } });
     await prisma.user.deleteMany({ where: { email: { endsWith: `${tag}.test` } } });
+    await prisma.company.deleteMany({ where: { name: tag } });
     await prisma.$disconnect();
   });
 
@@ -272,7 +284,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
     await prisma.accountState.create({ data: { userId: off, disabledAt: new Date() } });
     const refused = [`nobody@${tag}.test`, await emailOf((await addTenant()).userId), await emailOf(admin), await emailOf(off)];
     for (const e of refused) {
-      expect((await share(mine.id, e)).fieldErrors?.email).toEqual([expect.stringContaining("No active manager account")]);
+      expect((await share(mine.id, e)).fieldErrors?.email).toEqual([expect.stringContaining("No active manager in your company")]);
     }
     expect(await getManagerProperties(off)).toEqual([]);
     for (const id of [limited, unlimited]) {
@@ -282,7 +294,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
 
     expect(await share(mine.id, ` ${email.toUpperCase()} `)).toMatchObject({ ok: true });
     expect(await getManagerProperties(receiver)).toEqual([mine.id]);
-    const names = (await getPropertyManagers(mine.id)).map((m) => m.id);
+    const names = (await getPropertyManagers(mine)).map((m) => m.id);
     expect(names).toEqual(expect.arrayContaining([limited, receiver, unlimited]));
     expect(names).not.toContain(other);
     expect(names).not.toContain(off);
@@ -387,7 +399,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
 
   it("adds a manager with the chosen properties, and refuses when none were chosen either way", async () => {
     as(admin, "ADMIN");
-    const values = { name: "New Manager", email: `${randomUUID()}@${tag}.test` };
+    const values = { name: "New Manager", email: `${randomUUID()}@${tag}.test`, companyId: (await testCompany(tag))! };
     const find = () => prisma.user.findUnique({ where: { email: values.email } });
     expect(await addManager({}, form(values))).toMatchObject({ error: expect.any(String) });
     expect(await find()).toBeNull();

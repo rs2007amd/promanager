@@ -60,7 +60,7 @@ export default async function ManagerMaintenance() {
                   <td>
                     {r.photoUrl ? (
                       <a
-                        href={r.photoUrl}
+                        href={`/api/photos/${r.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 link"

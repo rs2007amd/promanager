@@ -85,18 +85,20 @@ async function noteActivity(userId: string, account: Account, now: Date): Promis
 
 // Adds a manager and records who did it. Returns the temporary password, which
 // isn't stored anywhere, or null if the email already has an account.
-// `propertyIds` null means every property.
+// `propertyIds` null means every property of the company; ones of another
+// company are left out.
 export async function createManager(input: {
   name: string;
   email: string;
+  companyId: string;
   actorEmail: string;
   propertyIds: string[] | null;
 }): Promise<string | null> {
-  const { name, email, actorEmail, propertyIds } = input;
+  const { name, email, companyId, actorEmail, propertyIds } = input;
   const properties =
     propertyIds &&
     (await prisma.property.findMany({
-      where: { id: { in: propertyIds } },
+      where: { id: { in: propertyIds }, companyId },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }));
@@ -109,6 +111,7 @@ export async function createManager(input: {
         email,
         passwordHash,
         role: "MANAGER",
+        companyId,
         events: {
           create: {
             action: "CREATED",

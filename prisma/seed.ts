@@ -23,6 +23,7 @@ async function main() {
   await prisma.property.deleteMany();
   await prisma.accountEvent.deleteMany();
   await prisma.user.deleteMany();
+  await prisma.company.deleteMany();
 
   // Dev-only password. Never reuse it anywhere real.
   const passwordHash = await bcrypt.hash("ChangeMe123!", 12);
@@ -31,12 +32,15 @@ async function main() {
     data: { name: "Alex Admin", email: "admin@example.com", passwordHash, role: "ADMIN" },
   });
 
+  const { id: companyId } = await prisma.company.create({ data: { name: "ProHome Management", onlinePayments: true } });
+
   await prisma.user.create({
     data: {
       name: "Morgan Manager",
       email: "manager@example.com",
       passwordHash,
       role: "MANAGER",
+      companyId,
     },
   });
 
@@ -48,6 +52,7 @@ async function main() {
       state: "AL",
       zip: "36104",
       propertyType: "Apartment",
+      companyId,
       units: {
         create: [
           { unitNumber: "1A", bedrooms: 1, bathrooms: 1, monthlyRent: 850 },
@@ -67,6 +72,7 @@ async function main() {
       state: "AL",
       zip: "36106",
       propertyType: "Duplex",
+      companyId,
       units: {
         create: [
           { unitNumber: "A", bedrooms: 3, bathrooms: 2, monthlyRent: 1450 },
@@ -85,6 +91,7 @@ async function main() {
       email: "limited@example.com",
       passwordHash,
       role: "MANAGER",
+      companyId,
       managerLimit: { create: {} },
       propertyAccess: { create: { propertyId: maple.id } },
     },
@@ -101,7 +108,7 @@ async function main() {
 
   for (const plan of tenantPlans) {
     const user = await prisma.user.create({
-      data: { name: plan.name, email: plan.email, passwordHash, role: "TENANT" },
+      data: { name: plan.name, email: plan.email, passwordHash, role: "TENANT", companyId },
     });
     const tenant = await prisma.tenant.create({
       data: { userId: user.id, phone: "334-555-0100" },
@@ -175,6 +182,48 @@ async function main() {
         status: "RESOLVED",
       },
     ],
+  });
+
+  // A second company, to see that the two are kept apart
+  const other = await prisma.company.create({ data: { name: "Riverside Rentals" } });
+  await prisma.user.create({
+    data: { name: "Robin Riverside", email: "riverside@example.com", passwordHash, role: "MANAGER", companyId: other.id },
+  });
+  const river = await prisma.property.create({
+    data: {
+      name: "Riverside House",
+      address: "7 River Road",
+      city: "Montgomery",
+      state: "AL",
+      zip: "36104",
+      propertyType: "House",
+      companyId: other.id,
+      units: { create: { unitNumber: "1", bedrooms: 3, bathrooms: 2, monthlyRent: 1600, status: "OCCUPIED" } },
+    },
+    include: { units: true },
+  });
+  const drew = await prisma.user.create({
+    data: {
+      name: "Drew River",
+      email: "drew@example.com",
+      passwordHash,
+      role: "TENANT",
+      companyId: other.id,
+      tenant: { create: {} },
+    },
+    include: { tenant: true },
+  });
+  await prisma.lease.create({
+    data: {
+      tenantId: drew.tenant!.id,
+      unitId: river.units[0].id,
+      startDate: monthStart(-1),
+      endDate: monthStart(11),
+      rentAmount: 1600,
+      securityDeposit: 1600,
+      status: "ACTIVE",
+      payments: { create: { amount: 1600, periodMonth: monthStart(), dueDate: monthStart() } },
+    },
   });
 
   console.log("Seeded. Log in as manager@example.com or avery@example.com");

@@ -43,6 +43,25 @@ enum RequestStatus {
   RESOLVED
 }
 
+// A management company. Managers and tenants belong to one through their
+// account, and properties directly. Units, leases, payments and requests get it
+// from their property, so records can't disagree. The database refuses to move
+// an account or property to another company, and a lease between two of them.
+model Company {
+  id             String     @id @default(cuid())
+  name           String     @unique
+  // All online rent goes to the site's one Stripe account
+  onlinePayments Boolean    @default(false)
+  // For the record only: owning a company gives no extra access
+  ownerId        String?
+  owner          User?      @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt      DateTime   @default(now())
+  users          User[]
+  properties     Property[]
+
+  @@index([ownerId])
+}
+
 model User {
   id                String             @id @default(cuid())
   name              String
@@ -61,6 +80,12 @@ model User {
   propertyAccess    PropertyAccess[]
   tenantsAdded      TenantAddition[]
   propertiesCreated PropertyCreator[]
+  // Empty for admins, who are above all companies, and only for them
+  companyId         String?
+  company           Company?           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  companiesOwned    Company[]          @relation("CompanyOwner")
+
+  @@index([companyId])
 }
 
 // A manager who may only work with certain properties, listed in
@@ -197,17 +222,21 @@ model RateLimit {
 }
 
 model Property {
-  id           String   @id @default(cuid())
+  id           String           @id @default(cuid())
   name         String
   address      String
   city         String
   state        String
   zip          String
   propertyType String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime         @default(now())
   units        Unit[]
   access       PropertyAccess[]
   creator      PropertyCreator?
+  companyId    String
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([companyId])
 }
 
 model Unit {

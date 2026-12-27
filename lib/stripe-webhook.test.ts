@@ -10,7 +10,7 @@ function setup(row: Row, sessionStatus: Record<string, string> = {}) {
   const db = {
     payment: {
       findUnique: vi.fn(async ({ where }: { where: { id?: string; stripeSessionId?: string } }) => {
-        if (where.id === row.id || where.stripeSessionId === row.stripeSessionId) return { ...row };
+        if (where.id === row.id || where.stripeSessionId === row.stripeSessionId) return { ...row, lease: { unit: { property: { companyId: "co_1" } } } };
         return null;
       }),
       updateMany: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
@@ -38,12 +38,12 @@ function setup(row: Row, sessionStatus: Record<string, string> = {}) {
   return { db, stripe, deps: { db, stripe } as unknown as WebhookDeps };
 }
 
-const paidSession = (id: string, paymentId = "pay_1") =>
+const paidSession = (id: string, paymentId = "pay_1", companyId?: string) =>
   ({
     id,
     payment_status: "paid",
     payment_intent: `pi_${id}`,
-    metadata: { paymentId },
+    metadata: { paymentId, ...(companyId && { companyId }) },
   }) as unknown as Stripe.Checkout.Session;
 
 describe("handleCheckoutPaid", () => {
@@ -69,6 +69,16 @@ describe("handleCheckoutPaid", () => {
     expect(await handleCheckoutPaid(paidSession("cs_old"), deps)).toBe("recorded");
     expect(row).toMatchObject({ status: "PAID", stripeSessionId: "cs_old" });
     expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith("cs_new");
+  });
+
+  it("records a payment for the charge's own company, and none for another", async () => {
+    const row = { id: "pay_1", status: "PENDING", stripeSessionId: "cs_new" };
+    const { deps, stripe } = setup(row);
+
+    expect(await handleCheckoutPaid(paidSession("cs_new", "pay_1", "co_2"), deps)).toBe("wrong-company");
+    expect(row.status).toBe("PENDING");
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(await handleCheckoutPaid(paidSession("cs_new", "pay_1", "co_1"), deps)).toBe("recorded");
   });
 
   it("ignores a repeat of the same event", async () => {

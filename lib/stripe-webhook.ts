@@ -7,7 +7,7 @@ export type WebhookDeps = {
   stripe: Pick<Stripe, "checkout" | "refunds" | "paymentIntents">;
 };
 
-export type PaidOutcome = "recorded" | "duplicate-event" | "refunded" | "unknown-charge";
+export type PaidOutcome = "recorded" | "duplicate-event" | "refunded" | "unknown-charge" | "wrong-company";
 
 // Records a successful Checkout payment against its rent charge.
 // The charge is found by the paymentId stored in the session's metadata, so a
@@ -18,13 +18,21 @@ export async function handleCheckoutPaid(
   { db, stripe }: WebhookDeps
 ): Promise<PaidOutcome> {
   const paymentId = session.metadata?.paymentId;
-  const payment = paymentId
-    ? await db.payment.findUnique({ where: { id: paymentId } })
-    : await db.payment.findUnique({ where: { stripeSessionId: session.id } });
+  const payment = await db.payment.findUnique({
+    where: paymentId ? { id: paymentId } : { stripeSessionId: session.id },
+    include: { lease: { select: { unit: { select: { property: { select: { companyId: true } } } } } } },
+  });
 
   if (!payment) {
     console.error(`[stripe] Paid session ${session.id} matches no rent charge`);
     return "unknown-charge";
+  }
+
+  // Checkout pages opened before companies existed don't name one
+  const companyId = session.metadata?.companyId;
+  if (companyId && companyId !== payment.lease.unit.property.companyId) {
+    console.error(`[stripe] Paid session ${session.id} is for another company than charge ${payment.id}`);
+    return "wrong-company";
   }
 
   if (payment.status !== "PAID") {

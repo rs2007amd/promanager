@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "./prisma";
+import { testCompany } from "./test-company";
 import { totpCode, totpStep } from "./totp";
 import {
   checkTwoStepCode,
@@ -67,7 +68,7 @@ describe.skipIf(!process.env.CI)("two-step login (database)", () => {
   const newManager = async () =>
     (
       await prisma.user.create({
-        data: { name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash: "x", role: "MANAGER" },
+        data: { name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash: "x", role: "MANAGER", companyId: await testCompany(domain) },
       })
     ).id;
   // Set up two steps ago, so the previous, current and next codes are unused
@@ -83,6 +84,7 @@ describe.skipIf(!process.env.CI)("two-step login (database)", () => {
 
   afterAll(async () => {
     await prisma.user.deleteMany({ where: { email: { endsWith: domain } } });
+    await prisma.company.deleteMany({ where: { name: domain } });
     await prisma.rateLimit.deleteMany({ where: { key: { startsWith: "two-step:" } } });
     await prisma.$disconnect();
   });

@@ -7,7 +7,8 @@ their lease, pay rent online, and submit maintenance requests with photos.
 ## Features
 
 - Manager dashboard: occupancy, vacant units, and overdue rent
-- Admin area: add managers, choose which properties each one can work with, see every account, when it was last used, and disable or enable it
+- Several management companies on one site, each seeing only its own properties, tenants, leases, payments and repairs
+- Admin area: add companies and managers, choose which properties each one can work with, see every account, when it was last used, and disable or enable it
 - Unused accounts are disabled automatically after an email warning: managers after 90 days, tenants after 180 days if they have no active or upcoming lease and no unpaid rent. Admins never are. Without working email, nobody is disabled
 - Role-based access (admin, manager and tenant) with per-record permission checks
 - Online rent payments through Stripe Checkout
@@ -44,6 +45,7 @@ Open http://localhost:3000.
 | Admin | admin@example.com | ChangeMe123! |
 | Manager | manager@example.com | ChangeMe123! |
 | Manager, Maple Court only | limited@example.com | ChangeMe123! |
+| Manager at a second company | riverside@example.com | ChangeMe123! |
 | Tenant | avery@example.com | ChangeMe123! |
 
 The admin and manager accounts ask you to set up two-step login the first time you sign
@@ -71,7 +73,8 @@ Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
 | `EMAIL_FROM` | Sender, e.g. `PropManager <no-reply@your-domain.com>`. Use an address on a domain verified in Resend, or emails only reach your own Resend account. In production the "Email link" sign-in option only appears once this is set |
 | `STRIPE_SECRET_KEY` | Stripe secret key (test or live) |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret |
-| `BLOB_READ_WRITE_TOKEN` | Vercel Blob token for photo uploads |
+| `PRIVATE_BLOB_READ_WRITE_TOKEN` | Token of the **private** Vercel Blob store for maintenance photos. `PRIVATE_BLOB_STORE_ID` works too, on Vercel. Without either, requests can only be sent without a photo |
+| `BLOB_READ_WRITE_TOKEN` | Token of the older public Blob store. Only `photos:make-private` needs it |
 | `CRON_SECRET` | Protects the scheduled jobs (rent, lease expiry, reminders). Required, at least 16 characters; without it every cron request is refused |
 | `MAINTENANCE_MODE` | `true` turns maintenance mode on (see below). Anything else, or not set, is off |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile keys for the bot check on sign-in. Off unless both are set. In Vercel, set them for Production only: preview URLs aren't on the widget's hostname list, so sign-in would fail there |
@@ -108,6 +111,7 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:e2e` | End-to-end tests (Playwright) |
 | `npm run admin:create -- EMAIL "NAME"` | Create an admin account and print its password once. Uses `DATABASE_URL`, so point that at the right database |
+| `npm run photos:make-private` | Copy maintenance photos from the old public Blob store to the private one. Add `-- --delete-old` to also delete each old photo that has an identical private copy. Uses `DATABASE_URL` and both Blob tokens |
 | `npm run two-step:reset -- EMAIL` | Turn off two-step login for an admin or manager who lost their phone and recovery codes. Uses `DATABASE_URL`, so point that at the right database |
 | `npx prisma studio` | Browse the database |
 
@@ -121,6 +125,19 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
    payment as `PAID`.
 4. Charges past their due date that are still unpaid appear as overdue on
    the manager dashboard.
+
+Online rent all goes to the site's one Stripe account, so only companies with
+`onlinePayments` have it. New companies don't: their managers mark rent as paid by hand.
+
+## Companies
+
+- Admins add and rename companies on the admin Companies page, and choose the company when
+  they add a manager. The owner recorded there is for reference and gives no extra access.
+- Every manager and tenant account, and every property, belongs to one company for good.
+  Units, leases, payments and requests get their company from the property. The database
+  refuses to change it, and refuses a lease between two companies.
+- An email can only have one account, so nobody can be in two companies.
+- Admins are above all companies. They see names and counts, not leases or payments.
 
 ## Security notes
 
@@ -138,12 +155,16 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
   link instead. That, and a manager's reset, end all of the person's sessions.
 - Account status is checked on every request, so disabling an account ends its
   sessions at once. Admins see accounts and property names, not leases or payments.
-- A manager can be limited to certain properties. Queries made for a manager use the
+- Which company a manager belongs to is read from the database on every request. If it
+  can't be read, access is refused.
+- A manager can be limited to certain properties of their company. Queries made for a manager use the
   filters from `requireManagerFilters`, which also decide which tenants they see. A
   limited manager can't change a tenant who leases at someone else's property.
-- A manager can share a property they have with another active manager account. It is
+- A manager can share a property they have with another active manager in their company. It is
   recorded in the account history. The manager who created the property, or an admin,
   can remove it again. Admins can set the creator on the admin Properties page.
+- Maintenance photos are private. `/api/photos/[id]` serves them after checking that the
+  visitor manages the property or sent the request.
 - Payment amounts always come from the database, never from the client.
 - Card details never touch this server (Stripe-hosted checkout).
 
@@ -152,7 +173,8 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
 1. Create a hosted PostgreSQL database. Use its pooled URL for the app and
    its direct URL for migrations.
 2. Import the repo into Vercel and set the environment variables above.
-3. Add a Vercel Blob store for photo uploads.
+3. Add a Vercel Blob store with **private** access for photo uploads, and connect it with
+   the environment variable prefix `PRIVATE_BLOB` and a read-write token.
 4. Create a live Stripe webhook at `https://YOUR-DOMAIN/api/webhooks/stripe`
    subscribed to `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`,

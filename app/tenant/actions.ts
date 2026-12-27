@@ -8,7 +8,7 @@ import { closeCheckoutSession, getStripe } from "@/lib/stripe";
 export async function createRentCheckout(paymentId: string) {
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
-    include: { lease: { include: { unit: { include: { property: true } } } } },
+    include: { lease: { include: { unit: { include: { property: { include: { company: true } } } } } } },
   });
   if (!payment) throw new Error("Charge not found");
 
@@ -16,6 +16,10 @@ export async function createRentCheckout(paymentId: string) {
   await requireLeaseAccess(payment.leaseId);
 
   if (payment.status === "PAID") throw new Error("Already paid");
+
+  // Online rent all goes to one Stripe account, so not every company has it
+  const { company } = payment.lease.unit.property;
+  if (!company.onlinePayments) throw new Error("Online payments are not available for this home");
 
   const stripe = getStripe();
 
@@ -52,7 +56,7 @@ export async function createRentCheckout(paymentId: string) {
         },
       },
     ],
-    metadata: { paymentId: payment.id, leaseId: payment.leaseId },
+    metadata: { paymentId: payment.id, leaseId: payment.leaseId, companyId: company.id },
     success_url: `${process.env.NEXT_PUBLIC_APP_URL}/tenant/payments?status=success`,
     cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/tenant/payments?status=cancelled`,
   });

@@ -44,7 +44,7 @@ export default async function AccountsPage({
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      select: { id: true, name: true, email: true, role: true, accountState: true },
+      select: { id: true, name: true, email: true, role: true, accountState: true, company: { select: { name: true } } },
     }),
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -103,6 +103,7 @@ export default async function AccountsPage({
               <tr>
                 <th>Name</th>
                 <th>Role</th>
+                <th>Company</th>
                 <th>Status</th>
                 <th>Last active</th>
               </tr>
@@ -119,6 +120,7 @@ export default async function AccountsPage({
                   <td>
                     <Badge tone={u.role === "TENANT" ? "neutral" : "brand"}>{roleLabels[u.role]}</Badge>
                   </td>
+                  <td className="text-muted">{u.company?.name ?? "—"}</td>
                   <td>
                     <StatusBadge status={u.accountState?.disabledAt ? "DISABLED" : "ACTIVE"} />
                   </td>

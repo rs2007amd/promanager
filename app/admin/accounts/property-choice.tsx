@@ -26,7 +26,7 @@ export function PropertyChoice({ properties, current }: { properties: PropertyOp
 
       <label className="flex items-center gap-2 text-sm">
         <input type="radio" checked={all} onChange={() => setAll(true)} />
-        All properties, including ones added later
+        All of their company&apos;s properties, including ones added later
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="radio" checked={!all} onChange={() => setAll(false)} />

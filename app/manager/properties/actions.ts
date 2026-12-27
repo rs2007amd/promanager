@@ -55,7 +55,7 @@ export async function createProperty(
 
   const by = { create: { userId: mine.userId } };
   // A manager limited to certain properties also gets the ones they add
-  const data = { ...parsed.data, ...(mine.limited && { access: by }) };
+  const data = { ...parsed.data, companyId: mine.companyId, ...(mine.limited && { access: by }) };
   const property = await prisma.property.create({ data: { ...data, creator: by } }).catch((error) => {
     // Before the migration has run there is nowhere to note who created it
     if (!tablesMissing(error)) throw error;
@@ -125,7 +125,7 @@ export async function sharePropertyWithManager(
     const text =
       result === "already"
         ? "This manager already has this property."
-        : "No active manager account uses this email. Ask an admin to add them first.";
+        : "No active manager in your company uses this email. Ask an admin to add them first.";
     return { error: "Please fix the highlighted fields.", fieldErrors: { email: [text] }, values: toValues(formData) };
   }
 

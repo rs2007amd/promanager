@@ -13,7 +13,7 @@ export default async function TenantHome() {
   const lease = await prisma.lease.findFirst({
     where: { status: "ACTIVE", tenant: { userId: session.user.id } },
     include: {
-      unit: { include: { property: true } },
+      unit: { include: { property: { include: { company: { select: { name: true, onlinePayments: true } } } } } },
       payments: {
         where: { status: { in: ["PENDING", "FAILED"] } },
         orderBy: { dueDate: "asc" },
@@ -38,6 +38,7 @@ export default async function TenantHome() {
     );
   }
 
+  const { company } = lease.unit.property;
   const nextDue = lease.payments[0];
   const overdue = nextDue ? nextDue.dueDate < new Date() : false;
   const fmt = (d: Date) =>
@@ -65,7 +66,7 @@ export default async function TenantHome() {
               href="/tenant/payments"
               className="btn bg-white text-indigo-700 shadow-sm hover:bg-white/90"
             >
-              <CreditCardIcon /> Pay now
+              <CreditCardIcon /> {company.onlinePayments ? "Pay now" : "See payments"}
             </Link>
           </div>
         </section>
@@ -95,6 +96,7 @@ export default async function TenantHome() {
               {lease.unit.property.address}, {lease.unit.property.city}, {lease.unit.property.state}{" "}
               {lease.unit.property.zip}
             </p>
+            <p className="text-sm text-muted">Managed by {company.name}</p>
           </div>
           <dl className="grid grid-cols-2 gap-3 border-t border-line pt-4 text-sm">
             <div>
@@ -119,7 +121,7 @@ export default async function TenantHome() {
             href="/tenant/payments"
             icon={<CreditCardIcon className="size-5" />}
             title="Payments"
-            text="See your rent history and pay online"
+            text={company.onlinePayments ? "See your rent history and pay online" : "See your rent history"}
           />
           <QuickLink
             href="/tenant/maintenance"

@@ -1,38 +1,37 @@
 import { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
 
-// Which properties a manager may see and change. A manager with no
-// ManagerLimit row has all of them, including ones added later.
+// Which properties a manager may see and change: only ones of their own company.
+// A manager with no ManagerLimit row has all of those, including ones added later.
 
-// The app can go live a few minutes before the migration that adds these
-// tables. Nobody has been limited yet, so everyone still has every property.
+// The app can go live a few minutes before the migration that adds a table
 export function tablesMissing(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2021";
 }
 
-async function isLimited(userId: string): Promise<boolean> {
-  try {
-    return (await prisma.managerLimit.count({ where: { userId } })) > 0;
-  } catch (error) {
-    if (tablesMissing(error)) return false;
-    throw error;
-  }
-}
-
 // Filters that match only what this manager may work with. Every query on a
 // manager's behalf needs one, reads and writes alike.
-export function filtersFor(userId: string, limited: boolean) {
-  const property = (limited ? { access: { some: { userId } } } : {}) satisfies Prisma.PropertyWhereInput;
-  const unit = (limited ? { property } : {}) satisfies Prisma.UnitWhereInput;
-  const lease = (limited ? { unit } : {}) satisfies Prisma.LeaseWhereInput;
-  const payment = (limited ? { lease } : {}) satisfies Prisma.PaymentWhereInput;
-  const request = (limited ? { unit } : {}) satisfies Prisma.MaintenanceRequestWhereInput;
+export function filtersFor(userId: string, companyId: string, limited: boolean) {
+  // Prisma ignores a filter that is undefined, which would show every company
+  if (!companyId) throw new Error("Forbidden");
 
-  // Tenants who lease, or have leased, at one of the properties. Someone who
-  // never had a lease is seen only by the manager who added them.
-  const tenant = (limited
-    ? { OR: [{ leases: { some: lease } }, { leases: { none: {} }, addition: { managerId: userId } }] }
-    : {}) satisfies Prisma.TenantWhereInput;
+  const property = {
+    companyId,
+    ...(limited && { access: { some: { userId } } }),
+  } satisfies Prisma.PropertyWhereInput;
+  const unit = { property } satisfies Prisma.UnitWhereInput;
+  const lease = { unit } satisfies Prisma.LeaseWhereInput;
+  const payment = { lease } satisfies Prisma.PaymentWhereInput;
+  const request = { unit } satisfies Prisma.MaintenanceRequestWhereInput;
+
+  // Limited: tenants who lease, or have leased, at one of the properties.
+  // Someone who never had a lease is seen only by the manager who added them.
+  const tenant = {
+    user: { companyId },
+    ...(limited && {
+      OR: [{ leases: { some: lease } }, { leases: { none: {} }, addition: { managerId: userId } }],
+    }),
+  } satisfies Prisma.TenantWhereInput;
 
   // Changing someone's email or password gives control of their account, so not
   // while they lease at a property this manager doesn't have
@@ -47,20 +46,27 @@ export function filtersFor(userId: string, limited: boolean) {
           },
         ],
       }
-    : {}) satisfies Prisma.TenantWhereInput;
+    : tenant) satisfies Prisma.TenantWhereInput;
 
-  return { userId, limited, property, unit, lease, payment, request, tenant, editableTenant };
+  return { userId, companyId, limited, property, unit, lease, payment, request, tenant, editableTenant };
 }
 
 export type ManagerFilters = ReturnType<typeof filtersFor>;
 
+// Always from the database, never from the session, the page or a form. If the
+// company can't be read this throws, and access is refused.
 export async function getManagerFilters(userId: string): Promise<ManagerFilters> {
-  return filtersFor(userId, await isLimited(userId));
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, companyId: true, managerLimit: true },
+  });
+  if (user?.role !== "MANAGER" || !user.companyId) throw new Error("Forbidden");
+  return filtersFor(userId, user.companyId, !!user.managerLimit);
 }
 
-// The ids of the only properties a manager has, or null for all of them
+// The ids of the only properties a manager has, or null for all of their company's
 export async function getManagerProperties(userId: string): Promise<string[] | null> {
-  if (!(await isLimited(userId))) return null;
+  if ((await prisma.managerLimit.count({ where: { userId } })) === 0) return null;
   const rows = await prisma.propertyAccess.findMany({ where: { userId }, select: { propertyId: true } });
   return rows.map((r) => r.propertyId);
 }
@@ -74,7 +80,7 @@ export function describeAccess(names: string[] | null): string {
 export type AccessResult = "ok" | "not_found" | "not_admin" | "unchanged" | "not_ready";
 
 // Sets which properties a manager has and records who did it. `selected` null
-// means all. `shown` is what the admin could choose from: a property added
+// means all. Properties of another company are left out. `shown` is what the admin could choose from: a property added
 // since their page loaded is left as it is.
 export async function setManagerProperties(input: {
   actorId: string;
@@ -87,11 +93,11 @@ export async function setManagerProperties(input: {
     return await prisma.$transaction(async (tx) => {
       // Changes to one manager take turns
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${managerId} FOR UPDATE`;
-      const select = { email: true, role: true, accountState: { select: { disabledAt: true } } } as const;
+      const select = { email: true, role: true, companyId: true, accountState: { select: { disabledAt: true } } } as const;
       const actor = await tx.user.findUnique({ where: { id: actorId }, select });
       if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
       const manager = await tx.user.findUnique({ where: { id: managerId }, select });
-      if (manager?.role !== "MANAGER") return "not_found";
+      if (manager?.role !== "MANAGER" || !manager.companyId) return "not_found";
 
       const where = { userId: managerId };
       const wasLimited = (await tx.managerLimit.count({ where })) > 0;
@@ -105,7 +111,7 @@ export async function setManagerProperties(input: {
       } else {
         const keep = before.filter((id) => !shown.includes(id));
         const after = await tx.property.findMany({
-          where: { id: { in: [...keep, ...selected] } },
+          where: { id: { in: [...keep, ...selected] }, companyId: manager.companyId },
           select: { id: true, name: true },
           orderBy: { name: "asc" },
         });
@@ -134,10 +140,11 @@ export async function setManagerProperties(input: {
 }
 
 // Everyone who can work with a property, for its page
-export async function getPropertyManagers(propertyId: string) {
+export async function getPropertyManagers({ id: propertyId, companyId }: { id: string; companyId: string }) {
   const managers = await prisma.user.findMany({
     where: {
       role: "MANAGER",
+      companyId,
       NOT: { accountState: { disabledAt: { not: null } } },
       OR: [{ managerLimit: null }, { propertyAccess: { some: { propertyId } } }],
     },
@@ -149,7 +156,7 @@ export async function getPropertyManagers(propertyId: string) {
 
 export type ShareResult = "ok" | "not_found" | "no_manager" | "already";
 
-// Lets a manager give another manager a property they have themselves, and
+// Lets a manager give another manager in their company a property they have themselves, and
 // records who did it. The property's creator or an admin can take it away again.
 export async function shareProperty(input: { actorId: string; propertyId: string; email: string }): Promise<ShareResult> {
   const { actorId, propertyId, email } = input;
@@ -163,10 +170,13 @@ export async function shareProperty(input: { actorId: string; propertyId: string
 
     const manager = await tx.user.findUnique({
       where: { email },
-      select: { id: true, role: true, accountState: { select: { disabledAt: true } }, managerLimit: true },
+      select: { id: true, role: true, companyId: true, accountState: { select: { disabledAt: true } }, managerLimit: true },
     });
-    // One answer for all of these, so this can't be used to look up tenants
-    if (manager?.role !== "MANAGER" || manager.accountState?.disabledAt) return "no_manager";
+    // One answer for all of these, so this can't be used to look up tenants or
+    // another company's managers
+    if (manager?.role !== "MANAGER" || manager.companyId !== mine.companyId || manager.accountState?.disabledAt) {
+      return "no_manager";
+    }
 
     const access = { userId: manager.id, propertyId };
     if (!manager.managerLimit || (await tx.propertyAccess.count({ where: access })) > 0) return "already";
@@ -219,7 +229,10 @@ export async function removeManager(input: {
     if (managerId === actorId) return "self";
 
     // An admin gave them every property, so only an admin can change that
-    const manager = await tx.user.findUnique({ where: { id: managerId }, select: { email: true, role: true, managerLimit: true } });
+    const manager = await tx.user.findUnique({
+      where: { id: managerId, companyId: mine.companyId },
+      select: { email: true, role: true, managerLimit: true },
+    });
     if (manager?.role === "MANAGER" && !manager.managerLimit) return "has_all";
     const removed = await tx.propertyAccess.deleteMany({ where: { userId: managerId, propertyId } });
     if (!manager || removed.count === 0) return "not_shared";
@@ -253,12 +266,19 @@ export async function setPropertyCreator(input: {
     return await prisma.$transaction(async (tx) => {
       if (managerId) await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${managerId} FOR UPDATE`;
       await tx.$queryRaw`SELECT "id" FROM "Property" WHERE "id" = ${propertyId} FOR UPDATE`;
-      const select = { id: true, email: true, role: true, accountState: { select: { disabledAt: true } }, managerLimit: true } as const;
+      const select = {
+        id: true,
+        email: true,
+        role: true,
+        companyId: true,
+        accountState: { select: { disabledAt: true } },
+        managerLimit: true,
+      } as const;
       const actor = await tx.user.findUnique({ where: { id: actorId }, select });
       if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
       const property = await tx.property.findUnique({
         where: { id: propertyId },
-        select: { name: true, creator: { select: { user: { select: { id: true, email: true } } } } },
+        select: { name: true, companyId: true, creator: { select: { user: { select: { id: true, email: true } } } } },
       });
       if (!property) return "not_found";
       const before = property.creator?.user ?? null;
@@ -271,7 +291,9 @@ export async function setPropertyCreator(input: {
 
       if (managerId) {
         const manager = await tx.user.findUnique({ where: { id: managerId }, select });
-        if (manager?.role !== "MANAGER" || manager.accountState?.disabledAt) return "no_manager";
+        if (manager?.role !== "MANAGER" || manager.companyId !== property.companyId || manager.accountState?.disabledAt) {
+          return "no_manager";
+        }
         await tx.propertyCreator.upsert({
           where: { propertyId },
           create: { propertyId, userId: managerId },

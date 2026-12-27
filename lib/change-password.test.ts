@@ -5,6 +5,7 @@ import { sessionStillValid, setAccountDisabled } from "./accounts";
 import { changePassword, checkNewPassword, replacePassword, resetPassword } from "./change-password";
 import { generateLoginToken, type LinkKind } from "./login-link";
 import { prisma } from "./prisma";
+import { testCompany } from "./test-company";
 
 const NEW = "a much better one";
 
@@ -25,7 +26,7 @@ describe.skipIf(!process.env.CI)("changePassword (database)", () => {
   const add = async () =>
     (
       await prisma.user.create({
-        data: { name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash: await bcrypt.hash("old", 4), role: "TENANT" },
+        data: { name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash: await bcrypt.hash("old", 4), role: "TENANT", companyId: await testCompany(domain) },
       })
     ).id;
   const change = (userId: string, signedInAt: number, more = {}) =>
@@ -36,6 +37,7 @@ describe.skipIf(!process.env.CI)("changePassword (database)", () => {
 
   afterAll(async () => {
     await prisma.user.deleteMany({ where: { email: { endsWith: domain } } });
+    await prisma.company.deleteMany({ where: { name: domain } });
     await prisma.$disconnect();
   });
 

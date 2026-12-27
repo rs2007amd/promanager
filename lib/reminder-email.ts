@@ -8,6 +8,8 @@ export type ReminderEmailInput = {
   dueDateLabel: string; // for example "Nov 5, 2026"
   unitLabel: string; // for example "Oak Street Apartments, Unit 1A"
   payUrl: string;
+  companyName: string;
+  payOnline: boolean; // whether the company takes rent online
 };
 
 export function escapeHtml(value: string): string {
@@ -39,23 +41,28 @@ export function buildReminderEmail(input: ReminderEmailInput) {
     intro = `Our records show your rent for ${input.monthLabel} (${money}), which was due on ${input.dueDateLabel}, has not been paid yet. If you have already paid, please let your property manager know.`;
   }
 
+  const linkLabel = input.payOnline ? "Pay online or view your payments" : "View your payments";
+
   const text = [
     `Hello ${input.tenantName},`,
     "",
     intro,
     `Home: ${input.unitLabel}`,
     "",
-    `Pay online or view your payments: ${input.payUrl}`,
+    `${linkLabel}: ${input.payUrl}`,
     "",
     "Contact your property manager if you have any questions.",
+    "",
+    input.companyName,
   ].join("\n");
 
   const html = `<div style="font-family: Arial, sans-serif; max-width: 520px; line-height: 1.5;">
 <p>Hello ${escapeHtml(input.tenantName)},</p>
 <p>${escapeHtml(intro)}</p>
 <p>Home: ${escapeHtml(input.unitLabel)}</p>
-<p><a href="${escapeHtml(input.payUrl)}">Pay online or view your payments</a></p>
+<p><a href="${escapeHtml(input.payUrl)}">${linkLabel}</a></p>
 <p style="color: #555;">Contact your property manager if you have any questions.</p>
+<p>${escapeHtml(input.companyName)}</p>
 </div>`;
 
   return { subject, text, html };

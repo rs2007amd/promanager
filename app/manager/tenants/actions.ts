@@ -33,15 +33,12 @@ function isDuplicate(e: unknown) {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 
-function duplicateEmail(formData: FormData, limited: boolean): FormState {
+// They may belong to another company, so this can't say whose account it is
+function duplicateEmail(formData: FormData): FormState {
   return {
     error: "Please fix the highlighted fields.",
     fieldErrors: {
-      email: [
-        limited
-          ? "An account with this email already exists. If you can't find them in your list, ask an admin."
-          : "An account with this email already exists.",
-      ],
+      email: ["An account with this email already exists. If you can't find them in your list, ask an admin."],
     },
     values: toValues(formData),
   };
@@ -67,7 +64,7 @@ export async function createTenant(
   const { name, email, phone } = parsed.data;
   const create = (addition?: { create: { managerId: string } }) =>
     prisma.user.create({
-      data: { name, email, passwordHash, role: "TENANT", tenant: { create: { phone, addition } } },
+      data: { name, email, passwordHash, role: "TENANT", companyId: mine.companyId, tenant: { create: { phone, addition } } },
     });
 
   try {
@@ -77,7 +74,7 @@ export async function createTenant(
       return create();
     });
   } catch (e) {
-    if (isDuplicate(e)) return duplicateEmail(formData, mine.limited);
+    if (isDuplicate(e)) return duplicateEmail(formData);
     throw e;
   }
 
@@ -116,7 +113,7 @@ export async function updateTenant(
       }),
     ]);
   } catch (e) {
-    if (isDuplicate(e)) return duplicateEmail(formData, mine.limited);
+    if (isDuplicate(e)) return duplicateEmail(formData);
     throw e;
   }
 

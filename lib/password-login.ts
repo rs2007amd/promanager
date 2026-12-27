@@ -38,7 +38,10 @@ export async function checkPasswordLogin(input: {
   if (!(await passesTurnstile(input.turnstileToken))) return { ok: false, reason: "bot_check" };
   if (!(await takeAttempt(PASSWORD_LIMIT, subject))) return { ok: false, reason: "rate_limited" };
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, name: true, email: true, role: true, passwordHash: true },
+  });
   const matches = await bcrypt.compare(password, user?.passwordHash ?? NO_ACCOUNT_HASH);
   if (!user || !matches) return { ok: false, reason: "invalid" };
 
