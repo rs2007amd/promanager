@@ -74,7 +74,7 @@ Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
 | `STRIPE_SECRET_KEY` | Stripe secret key (test or live) |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret |
 | `PRIVATE_BLOB_READ_WRITE_TOKEN` | Token of the **private** Vercel Blob store for maintenance photos. `PRIVATE_BLOB_STORE_ID` works too, on Vercel. Without either, requests can only be sent without a photo |
-| `BLOB_READ_WRITE_TOKEN` | Token of the older public Blob store. Only `photos:make-private` needs it |
+| `BLOB_READ_WRITE_TOKEN` | Token of the older public Blob store, only needed to move its photos to the private one on `/admin/photos` (not in the menu) |
 | `CRON_SECRET` | Protects the scheduled jobs (rent, lease expiry, reminders). Required, at least 16 characters; without it every cron request is refused |
 | `MAINTENANCE_MODE` | `true` turns maintenance mode on (see below). Anything else, or not set, is off |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile keys for the bot check on sign-in. Off unless both are set. In Vercel, set them for Production only: preview URLs aren't on the widget's hostname list, so sign-in would fail there |
@@ -111,7 +111,6 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:e2e` | End-to-end tests (Playwright) |
 | `npm run admin:create -- EMAIL "NAME"` | Create an admin account and print its password once. Uses `DATABASE_URL`, so point that at the right database |
-| `npm run photos:make-private` | Copy maintenance photos from the old public Blob store to the private one. Add `-- --delete-old` to also delete each old photo that has an identical private copy. Uses `DATABASE_URL` and both Blob tokens |
 | `npm run two-step:reset -- EMAIL` | Turn off two-step login for an admin or manager who lost their phone and recovery codes. Uses `DATABASE_URL`, so point that at the right database |
 | `npx prisma studio` | Browse the database |
 

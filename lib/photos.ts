@@ -33,7 +33,7 @@ export function isPrivatePhoto(url: string): boolean {
 }
 
 // Photos from before the private store are read from the public one until
-// `npm run photos:make-private` has moved them
+// an admin has moved them on /admin/photos
 export async function openPhoto(url: string) {
   if (!isPrivatePhoto(url)) return get(url, { access: "public" });
   const store = privateStore();
