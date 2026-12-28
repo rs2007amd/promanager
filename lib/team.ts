@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { getRemoved } from "./accounts";
 import { endSessions } from "./change-password";
@@ -249,17 +248,17 @@ class Refused extends Error {
 
 // Makes the account, or opens it again for someone who was removed, and gives a
 // sign-in link's token, so they continue the same way as with an emailed link:
-// two-step login still comes after it.
-export async function acceptInvitation(input: { token: unknown; name: string }): Promise<AcceptResult> {
-  const { token, name } = input;
+// two-step login still comes after it. The caller has checked the password.
+// Someone who returns keeps the one they had, so theirs is null.
+export async function acceptInvitation(input: { token: unknown; name: string; password: string | null }): Promise<AcceptResult> {
+  const { token, name, password } = input;
   const expired: AcceptResult = { ok: false, reason: "expired" };
   if (!isWellFormedLoginToken(token)) return expired;
   const seen = await findInvitation(prisma, token);
   if (!isOpen(seen)) return expired;
 
-  // Nobody knows this password. They sign in by email, or choose one with
-  // "Forgot password?".
-  const passwordHash = await bcrypt.hash(randomBytes(32).toString("base64url"), 12);
+  const passwordHash = password === null ? null : await bcrypt.hash(password, 12);
+  const chosenAt = new Date();
   const login = generateLoginToken();
   try {
     await prisma.$transaction(async (tx) => {
@@ -286,7 +285,11 @@ export async function acceptInvitation(input: { token: unknown; name: string }):
         await tx.managerLimit.deleteMany({ where: { userId } });
         await tx.propertyAccess.deleteMany({ where: { userId } });
       } else {
-        userId = (await tx.user.create({ data: { name, email, passwordHash, role: "MANAGER", companyId } })).id;
+        // They were returning a moment ago, but their account is gone now
+        if (!passwordHash) throw new Refused("expired");
+        // The migration that finds older accounts without a password goes by passwordChange
+        const passwordChange = { create: { changedAt: chosenAt, keptSignIn: new Date(-1) } };
+        userId = (await tx.user.create({ data: { name, email, passwordHash, role: "MANAGER", companyId, passwordChange } })).id;
       }
       if (properties) {
         await tx.managerLimit.create({ data: { userId } });

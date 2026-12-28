@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LogoIcon } from "@/components/icons";
+import { MIN_PASSWORD_LENGTH } from "@/lib/change-password";
 import { getInvitation } from "@/lib/team";
 import { JoinForm } from "./join-form";
 
@@ -31,10 +32,17 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
                 quick check that keeps your account safe.
               </p>
             </div>
-            <JoinForm token={token as string} company={invitation.company} returning={invitation.returning} />
+            <JoinForm
+              token={token as string}
+              email={invitation.email}
+              company={invitation.company}
+              returning={invitation.returning}
+              minLength={MIN_PASSWORD_LENGTH}
+            />
             <p className="text-xs text-muted">
-              Later you sign in with a link we email you. If you&apos;d rather use a password, choose &quot;Forgot
-              password?&quot; on the sign-in page to make one.
+              {invitation.returning
+                ? "Your account is still there, with the password you had if you set one. You can also sign in with a link we email you, or choose \"Forgot password?\" on the sign-in page."
+                : "Later you sign in with this password or with a link we email you."}
             </p>
           </>
         ) : (

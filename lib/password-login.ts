@@ -16,7 +16,7 @@ export function passwordSubject(email: string, ip: string | null): string {
 }
 
 // Hash of a random value nobody knows. Compared when the email has no
-// account, so the reply takes as long as it does for a real one.
+// account or no password, so the reply takes as long as it does for a real one.
 const NO_ACCOUNT_HASH = "$2b$12$OwphZ7boQFAx0gOnKjftDOqUJfyEiDCi9WUSVbAWZE7JcD24Ls5Bi";
 
 export type PasswordLoginResult =
@@ -42,8 +42,8 @@ export async function checkPasswordLogin(input: {
     where: { email },
     select: { id: true, name: true, email: true, role: true, passwordHash: true },
   });
-  const matches = await bcrypt.compare(password, user?.passwordHash ?? NO_ACCOUNT_HASH);
-  if (!user || !matches) return { ok: false, reason: "invalid" };
+  const matches = await bcrypt.compare(password, user?.passwordHash || NO_ACCOUNT_HASH);
+  if (!user?.passwordHash || !matches) return { ok: false, reason: "invalid" };
 
   // Said only after the right password, so it tells strangers nothing
   if (await isDisabled(user.id)) return { ok: false, reason: "disabled" };
