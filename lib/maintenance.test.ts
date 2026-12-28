@@ -95,7 +95,7 @@ describe("the address Vercel gives the site", () => {
 
 it("never touches the Stripe webhook, scheduled jobs or the app's own files", () => {
   const matches = (path: string) => doesMatch({ config, nextConfig: {}, url: path });
-  const untouched = ["/api/webhooks/stripe", "/api/cron/generate-rent", "/api/cron/send-reminders", "/_next/static/a.js", "/favicon.ico"];
+  const untouched = ["/api/webhooks/stripe", "/api/webhooks/stripe-billing", "/api/cron/generate-rent", "/api/cron/send-reminders", "/_next/static/a.js", "/favicon.ico"];
   for (const path of untouched) expect(matches(path), path).toBe(false);
   for (const path of ["/", "/login", "/tenant", "/admin/accounts/1", "/api/auth/session", "/x"]) expect(matches(path), path).toBe(true);
 });

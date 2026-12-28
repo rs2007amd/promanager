@@ -5,10 +5,12 @@ import { StatusBadge } from "@/components/status-badge";
 import { requireAdmin } from "@/lib/authz";
 import { getCompanyEvents } from "@/lib/companies";
 import { getDisabledCompanies } from "@/lib/company-status";
+import { isSubscribed, planNames } from "@/lib/plan-rules";
+import { formatDay, getAllPlans } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "../format";
-import { changeCompanyStatus, createCompany, updateCompany } from "./actions";
-import { AddCompanyForm, CompanyForm, CompanyStatusForm } from "./company-forms";
+import { changeCompanyStatus, changeTrial, createCompany, updateCompany } from "./actions";
+import { AddCompanyForm, CompanyForm, CompanyStatusForm, TrialForm } from "./company-forms";
 
 export const metadata: Metadata = { title: "Companies" };
 
@@ -18,7 +20,7 @@ export default async function CompaniesPage() {
   await requireAdmin();
 
   // Counts only; admins don't see leases or payments
-  const [companies, people, tenants, disabledCompanies, created] = await Promise.all([
+  const [companies, people, tenants, disabledCompanies, created, plans] = await Promise.all([
     prisma.company.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { properties: true } } } }),
     prisma.user.findMany({
       where: { role: { in: ["ADMIN", "MANAGER"] } },
@@ -28,6 +30,7 @@ export default async function CompaniesPage() {
     prisma.user.groupBy({ by: ["companyId"], where: { role: "TENANT" }, _count: true }),
     getDisabledCompanies(),
     getCompanyEvents({ action: "CREATED" }),
+    getAllPlans(),
   ]);
   const addedBy = new Map(created.map((e) => [e.companyId, e]));
   const tenantsOf = new Map(tenants.map((t) => [t.companyId, t._count]));
@@ -55,6 +58,7 @@ export default async function CompaniesPage() {
             );
             const disabledAt = disabledCompanies.get(c.id);
             const added = addedBy.get(c.id);
+            const { plan, units } = plans.get(c.id) ?? { plan: null, units: 0 };
             const owner = people.find((p) => p.id === c.ownerId);
             return (
               <li key={c.id} className="card space-y-4">
@@ -75,6 +79,17 @@ export default async function CompaniesPage() {
                     Added by: {added ? `${added.actorEmail}, ${formatDateTime(added.createdAt)}` : "Not recorded"}
                     {disabledAt && ` · Disabled ${formatDateTime(disabledAt)}`}
                   </p>
+                  {plan && (
+                    <p className="text-sm">
+                      <span className="font-medium">{planNames[plan.status]} plan</span>
+                      <span className="text-muted">
+                        {` · ${plural(units, "unit", "units")}`}
+                        {plan.status === "TRIAL" && plan.trialEndsAt && ` · trial ends ${formatDay(plan.trialEndsAt)}`}
+                        {plan.subscriptionStatus === "past_due" && " · last payment failed"}
+                        {isSubscribed(plan.subscriptionStatus) && plan.cancelAt && ` · subscription ends ${formatDay(plan.cancelAt)}`}
+                      </span>
+                    </p>
+                  )}
                 </div>
                 <Link href={`/admin/companies/${c.id}`} className="btn btn-secondary btn-sm">
                   Managers and invitations
@@ -97,6 +112,14 @@ export default async function CompaniesPage() {
                     label: `${o.name} (${o.email})${o.role === "ADMIN" ? ", admin" : ""}${o.accountState?.disabledAt ? ", disabled" : ""}`,
                   }))}
                 />
+                {plan && plan.status !== "INTERNAL" && !isSubscribed(plan.subscriptionStatus) && (
+                  <TrialForm
+                    action={changeTrial.bind(null, c.id)}
+                    id={c.id}
+                    today={new Date().toISOString().slice(0, 10)}
+                    trialEndsAt={plan.trialEndsAt?.toISOString().slice(0, 10) ?? ""}
+                  />
+                )}
                 <CompanyStatusForm
                   key={String(!!disabledAt)}
                   action={changeCompanyStatus.bind(null, c.id, !disabledAt)}

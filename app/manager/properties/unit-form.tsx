@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { FormField } from "@/components/form-field";
 import { FormMessage, SubmitButton } from "@/components/form-status";
+import { UpgradePrompt } from "@/components/upgrade-prompt";
 import type { FormState } from "@/lib/form-state";
 
 export function UnitForm({
@@ -26,6 +27,7 @@ export function UnitForm({
         <FormField label="Bathrooms" name="bathrooms" type="number" step="0.5" defaultValue={value("bathrooms")} errors={errors("bathrooms")} />
         <FormField label="Monthly rent ($)" name="monthlyRent" type="number" step="0.01" defaultValue={value("monthlyRent")} errors={errors("monthlyRent")} />
       </div>
+      {state.upgrade && <UpgradePrompt {...state.upgrade} />}
       <FormMessage error={state.error} success={state.ok ? (defaults ? "Saved." : "Unit added.") : undefined} />
       <div className="flex justify-end">
         <SubmitButton pending={pending} label={submitLabel} />

@@ -19,9 +19,28 @@ const companyVerbs = {
   OWNER_CHANGED: "changed the owner of",
   DISABLED: "disabled the company",
   ENABLED: "enabled the company",
+  TRIAL_STARTED: "started the free trial of",
+  TRIAL_CHANGED: "changed the end of the free trial of",
+  TRIAL_ENDED: "ended the free trial of",
+  PLAN_CHANGED: "changed the plan of",
+  READ_ONLY_ON: "made read-only:",
+  READ_ONLY_OFF: "ended read-only for",
+  CANCEL_PLANNED: "will end the subscription of",
+  CANCEL_UNDONE: "keeps the subscription of",
+  PAYMENT_FAILED: "couldn't charge",
 } satisfies Record<CompanyEvent["action"], string>;
 
-const companyDetails = { CREATED: "Reason", RENAMED: "Name", OWNER_CHANGED: "Owner", DISABLED: "Reason", ENABLED: "Reason" };
+const companyDetails: Partial<Record<CompanyEvent["action"], string>> = {
+  RENAMED: "Name",
+  OWNER_CHANGED: "Owner",
+  TRIAL_STARTED: "Trial",
+  TRIAL_CHANGED: "Trial",
+  TRIAL_ENDED: "Plan",
+  PLAN_CHANGED: "Plan",
+  READ_ONLY_OFF: "Plan",
+  CANCEL_PLANNED: "Subscription",
+  PAYMENT_FAILED: "Amount",
+};
 
 // What the extra line of an account event is about. The others have a reason.
 const details: Partial<Record<AccountEvent["action"], string>> = {
@@ -38,7 +57,7 @@ const isAboutCompany = (e: AccountEvent | CompanyEvent): e is CompanyEvent => "c
 // What the list shows of either kind of event
 const describe = (e: AccountEvent | CompanyEvent) =>
   isAboutCompany(e)
-    ? { verb: companyVerbs[e.action], subject: e.companyName, label: companyDetails[e.action], detail: e.detail }
+    ? { verb: companyVerbs[e.action], subject: e.companyName, label: companyDetails[e.action] ?? "Reason", detail: e.detail }
     : {
         verb: verbs[e.action],
         subject: e.userEmail,

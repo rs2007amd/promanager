@@ -26,6 +26,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
+  // A company subscribing to PropManager, if both use the same Stripe account.
+  // The webhook next to this one handles it.
+  if (event.type.startsWith("checkout.session.") && (event.data.object as Stripe.Checkout.Session).mode === "subscription") {
+    return NextResponse.json({ received: true });
+  }
+
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {

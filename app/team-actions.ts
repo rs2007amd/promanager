@@ -15,6 +15,7 @@ const messages = {
   forbidden: "Only the company's owner or an admin can do this.",
   not_ready: "The site is still being updated. Try again in a few minutes.",
   company_disabled: "This company is disabled. Enable it first.",
+  read_only: "The company is read-only, so nobody can be invited. The owner can subscribe on the Billing page.",
   member: "This person is already a manager here.",
   tenant: "This email belongs to one of the company's tenants. Use another one.",
   account_disabled: "This manager's account is disabled. Only an admin can enable it.",

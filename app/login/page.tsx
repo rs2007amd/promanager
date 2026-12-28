@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AlertIcon, CheckIcon, LogoIcon } from "@/components/icons";
 import { isLoginLinkEnabled } from "@/lib/login-link";
+import { signupOpen } from "@/lib/signup";
 import { maintenanceOn } from "@/lib/maintenance";
 import { turnstileSiteKey } from "@/lib/turnstile";
 import { LoginForm } from "./login-form";
@@ -103,6 +105,15 @@ export default async function LoginPage({
             notice={reset === "done" ? "Password changed. Sign in with your new one." : undefined}
             callbackUrl={typeof callbackUrl === "string" ? callbackUrl : undefined}
           />
+
+          {signupOpen() && (
+            <p className="text-center text-sm text-muted">
+              Manage properties?{" "}
+              <Link href="/signup" className="font-medium text-brand hover:underline">
+                Start free trial
+              </Link>
+            </p>
+          )}
 
           <p className="text-center text-xs text-muted">
             Tenant without a login? Ask your property manager for an invite.

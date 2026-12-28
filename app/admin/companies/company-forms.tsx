@@ -50,6 +50,27 @@ export function CompanyStatusForm({ action, id, name, disabled }: { action: Acti
   );
 }
 
+export function TrialForm({ action, id, today, trialEndsAt }: { action: Action; id: string; today: string; trialEndsAt: string }) {
+  const [state, formAction, pending] = useActionState(action, {});
+
+  return (
+    <details className="border-t border-line pt-4">
+      <summary className="cursor-pointer text-sm font-medium">Change the free trial</summary>
+      <form action={formAction} className="mt-3 space-y-4">
+        <div className="space-y-1.5">
+          <label htmlFor={`trial-${id}`} className="label">
+            Trial ends
+          </label>
+          <input id={`trial-${id}`} name="trialEndsAt" type="date" min={today} defaultValue={trialEndsAt} required className="input" />
+          <p className="text-xs text-muted">At the start of that day (UTC). Today ends it now. Reminder emails are sent again for the new date.</p>
+        </div>
+        <FormMessage error={state.error} success={state.message} />
+        <SubmitButton pending={pending} label="Save trial" className="btn btn-secondary btn-sm" />
+      </form>
+    </details>
+  );
+}
+
 export function CompanyForm({
   action,
   id,

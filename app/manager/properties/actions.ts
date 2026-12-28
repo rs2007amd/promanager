@@ -3,8 +3,12 @@
 import { Prisma } from "@/lib/generated/prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
-import { requireManagerFilters } from "@/lib/authz";
+import { READ_ONLY, refuseReadOnly, requireManagerFilters } from "@/lib/authz";
+import { trySyncBilling } from "@/lib/billing";
+import { FREE_UNITS } from "@/lib/plan-rules";
+import { addUnit, archiveUnit, settlePlan, type ArchiveResult, type UnitResult } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
 import { removeManager, shareProperty, tablesMissing, type RemoveResult } from "@/lib/property-access";
@@ -42,6 +46,21 @@ function refresh(propertyId?: string) {
   if (propertyId) revalidatePath(`/manager/properties/${propertyId}`);
 }
 
+// After the number of units changed. Fewer units can end read-only at once;
+// Stripe is told after the reply.
+async function unitsChanged(companyId: string) {
+  await settlePlan(companyId);
+  after(() => trySyncBilling(companyId));
+  // The notice at the top of every page may have changed
+  revalidatePath("/manager", "layout");
+}
+
+async function noRoom(mine: { userId: string; companyId: string }, result: Exclude<UnitResult, "ok">): Promise<FormState> {
+  if (result === "read_only") return { error: READ_ONLY };
+  const isOwner = (await prisma.company.count({ where: { id: mine.companyId, ownerId: mine.userId } })) > 0;
+  return { upgrade: { text: `The Free plan has up to ${FREE_UNITS} units. On the Paid plan the first ${FREE_UNITS} stay free, and you pay only for the ones after that.`, isOwner } };
+}
+
 // ---------- Properties ----------
 
 export async function createProperty(
@@ -49,6 +68,8 @@ export async function createProperty(
   formData: FormData
 ): Promise<FormState> {
   const mine = await requireManagerFilters();
+  const refused = await refuseReadOnly(mine);
+  if (refused) return refused;
 
   const parsed = propertySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
@@ -71,6 +92,8 @@ export async function updateProperty(
   formData: FormData
 ): Promise<FormState> {
   const mine = await requireManagerFilters();
+  const refused = await refuseReadOnly(mine);
+  if (refused) return refused;
 
   const parsed = propertySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
@@ -104,6 +127,7 @@ export async function deleteProperty(id: string, _prev: FormState): Promise<Form
 
   // Remaining units have no history and are removed with the property
   await prisma.property.delete({ where: { id } });
+  await unitsChanged(mine.companyId);
   refresh();
   redirect("/manager/properties");
 }
@@ -114,6 +138,8 @@ export async function sharePropertyWithManager(
   formData: FormData
 ): Promise<FormState> {
   const mine = await requireManagerFilters();
+  const refused = await refuseReadOnly(mine);
+  if (refused) return refused;
 
   const parsed = managerSchema.pick({ email: true }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
@@ -169,14 +195,46 @@ export async function createUnit(
   if (!property) return { error: "Property not found." };
 
   try {
-    await prisma.unit.create({ data: { ...parsed.data, propertyId } });
+    const result = await addUnit(mine.companyId, (tx) => tx.unit.create({ data: { ...parsed.data, propertyId } }));
+    if (result !== "ok") return { ...(await noRoom(mine, result)), values: toValues(formData) };
   } catch (e) {
     if (isDuplicate(e)) return { ...DUPLICATE_UNIT, values: toValues(formData) };
     throw e;
   }
 
+  await unitsChanged(mine.companyId);
   refresh(propertyId);
   return { ok: true };
+}
+
+const archiveMessages: Record<Exclude<ArchiveResult, "ok">, string> = {
+  not_found: "Unit not found.",
+  leased: "This unit has an active lease. End the lease first.",
+  already: "This unit is already archived. Reload the page.",
+};
+
+// For units that can't be deleted, because their history is kept
+export async function archive(propertyId: string, unitId: string, _prev: FormState): Promise<FormState> {
+  const mine = await requireManagerFilters();
+  const result = await archiveUnit({ ...mine.unit, id: String(unitId), propertyId: String(propertyId) });
+  if (result !== "ok") return { error: archiveMessages[result] };
+
+  await unitsChanged(mine.companyId);
+  refresh(propertyId);
+  redirect(`/manager/properties/${propertyId}`);
+}
+
+export async function restoreUnit(propertyId: string, unitId: string, _prev: FormState): Promise<FormState> {
+  const mine = await requireManagerFilters();
+  const unit = await prisma.unit.findFirst({ where: { ...mine.unit, id: String(unitId), propertyId: String(propertyId) }, select: { id: true } });
+  if (!unit) return { error: "Unit not found." };
+
+  const result = await addUnit(mine.companyId, (tx) => tx.archivedUnit.deleteMany({ where: { unitId: unit.id } }));
+  if (result !== "ok") return noRoom(mine, result);
+
+  await unitsChanged(mine.companyId);
+  refresh(propertyId);
+  return { ok: true, message: "Restored." };
 }
 
 export async function updateUnit(
@@ -185,6 +243,8 @@ export async function updateUnit(
   formData: FormData
 ): Promise<FormState> {
   const mine = await requireManagerFilters();
+  const refused = await refuseReadOnly(mine);
+  if (refused) return refused;
 
   const parsed = unitSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
@@ -221,11 +281,12 @@ export async function deleteUnit(
 
   if (unit._count.leases > 0 || unit._count.requests > 0) {
     return {
-      error: "This unit has lease or maintenance history, so it can't be deleted.",
+      error: "This unit has lease or maintenance history, so it can't be deleted. You can archive it instead.",
     };
   }
 
   await prisma.unit.delete({ where: { id: unitId } });
+  await unitsChanged(mine.companyId);
   refresh(propertyId);
   redirect(`/manager/properties/${propertyId}`);
 }

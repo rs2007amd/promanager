@@ -377,6 +377,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     const email = `admin@${tag}.test`;
     expect(events.map((e) => [e.action, e.actorEmail, e.detail])).toEqual([
       ["CREATED", email, null],
+      ["TRIAL_STARTED", email, expect.stringContaining("Until")],
       ["RENAMED", email, `Was ${name}`],
       ["OWNER_CHANGED", email, `${email} (was not recorded)`],
     ]);

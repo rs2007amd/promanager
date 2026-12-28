@@ -5,7 +5,7 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireManagerFilters } from "@/lib/authz";
+import { refuseReadOnly, requireManagerFilters } from "@/lib/authz";
 import { replacePassword } from "@/lib/change-password";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
@@ -54,6 +54,8 @@ export async function createTenant(
   formData: FormData
 ): Promise<FormState> {
   const mine = await requireManagerFilters();
+  const refused = await refuseReadOnly(mine);
+  if (refused) return refused;
 
   const parsed = tenantSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);
@@ -91,6 +93,8 @@ export async function updateTenant(
   formData: FormData
 ): Promise<FormState> {
   const mine = await requireManagerFilters();
+  const refused = await refuseReadOnly(mine);
+  if (refused) return refused;
 
   const parsed = tenantSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(formData, parsed.error);

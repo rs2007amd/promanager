@@ -12,6 +12,7 @@ their lease, pay rent online, and submit maintenance requests with photos.
 - Unused accounts are disabled automatically after an email warning: managers after 90 days, tenants after 180 days if they have no active or upcoming lease and no unpaid rent. Admins never are. Without working email, nobody is disabled
 - Role-based access (admin, manager and tenant) with per-record permission checks
 - Online rent payments through Stripe Checkout
+- Free and Paid plans for companies, with a 30-day trial and public sign-up
 - Automatic monthly rent charges (scheduled job)
 - Maintenance requests with photo uploads and status tracking
 
@@ -59,7 +60,8 @@ The seed script wipes existing data and refuses to run in production.
 stripe listen --forward-to localhost:3000/api/webhooks/stripe
 ```
 
-Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
+Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`. For plans, run a second one with
+`--forward-to localhost:3000/api/webhooks/stripe-billing` and use its secret for `STRIPE_BILLING_WEBHOOK_SECRET`.
 
 ## Environment variables
 
@@ -71,8 +73,12 @@ Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET`.
 | `NEXT_PUBLIC_APP_URL` | Public base URL, used for Stripe redirects and emailed sign-in links. Passkeys belong to this address: after changing it to another domain, everyone has to add their devices again |
 | `RESEND_API_KEY` | Resend key for reminder and sign-in emails. Without it, emails are only logged (in development the sign-in link is printed to the server console) |
 | `EMAIL_FROM` | Sender, e.g. `PropManager <no-reply@your-domain.com>`. Use an address on a domain verified in Resend, or emails only reach your own Resend account. In production the "Email link" sign-in option only appears once this is set |
-| `STRIPE_SECRET_KEY` | Stripe secret key (test or live) |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret |
+| `STRIPE_SECRET_KEY` | Stripe secret key for rent (test or live) |
+| `STRIPE_WEBHOOK_SECRET` | Signing secret of the rent webhook |
+| `STRIPE_BILLING_SECRET_KEY` | Stripe secret key for companies' subscriptions. Apart from the one for rent, so it can be in test mode on its own. Until this and the next two are set, nobody can subscribe and no company is limited or read-only |
+| `STRIPE_BILLING_WEBHOOK_SECRET` | Signing secret of the billing webhook |
+| `STRIPE_BILLING_PRICE_ID` | The price per unit (`price_...`), see "Plans and billing" |
+| `SIGNUP_ENABLED` | `true` opens the public "Start free trial" sign-up. Needs `EMAIL_FROM` in production |
 | `PRIVATE_BLOB_READ_WRITE_TOKEN` | Token of the **private** Vercel Blob store for maintenance photos. `PRIVATE_BLOB_STORE_ID` works too, on Vercel. Without either, requests can only be sent without a photo |
 | `BLOB_READ_WRITE_TOKEN` | Token of the older public Blob store, only needed to move its photos to the private one on `/admin/photos` (not in the menu) |
 | `CRON_SECRET` | Protects the scheduled jobs (rent, lease expiry, reminders). Required, at least 16 characters; without it every cron request is refused |
@@ -86,7 +92,7 @@ Never commit `.env`. Only `.env.example` (with empty values) belongs in Git.
 While `MAINTENANCE_MODE` is exactly `true`, every page shows "PropManager is down for
 maintenance, back soon" (status 503). Still working:
 
-- the Stripe webhook (`/api/webhooks/stripe`) and the scheduled jobs (`/api/cron`),
+- the Stripe webhooks (`/api/webhooks/stripe` and `/api/webhooks/stripe-billing`) and the scheduled jobs (`/api/cron`),
   which also means reminder emails still go out
 - signing in, for admins who go to `/login` themselves. No page mentions this. Admins can use the admin area;
   managers and tenants who sign in still get the maintenance page, with a button to sign out
@@ -127,6 +133,46 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
 
 Online rent all goes to the site's one Stripe account, so only companies with
 `onlinePayments` have it. New companies don't: their managers mark rent as paid by hand.
+
+## Plans and billing
+
+| Plan | Units | How a company gets it |
+|---|---|---|
+| Free trial | No limit | Every new company, for 30 days, without a card |
+| Free | Up to 3 | When the trial or a subscription ends with 3 units or fewer |
+| Paid | No limit; the first 3 are free, the rest cost an amount each per month | The owner subscribes on the Billing page |
+| Read-only | No adding or editing | When the trial or a subscription ends with more than 3 units |
+| Internal | No limit, never billed | Only ProHome Management. Set by the migration; the database refuses to change it |
+
+- In a read-only company nothing is deleted and tenants notice no difference. Managers can still see everything, mark
+  rent as paid, end leases, update maintenance requests, remove managers, and archive or delete units. It ends when the
+  owner subscribes or the company is down to 3 units. `lib/read-only.test.ts` lists what works and what doesn't.
+- Units with a history can't be deleted, but can be archived: they keep their history and don't count.
+- The daily `send-reminders` job emails owners 7 and 2 days before a trial ends (day 23 and 28), ends trials, and
+  corrects anything Stripe missed. A trial that ended also counts at once when someone opens a page.
+- Stripe is told about every change in the number of units, and charges or credits part of a month on the next invoice.
+  Every message from Stripe makes the app read the subscription again, so their order doesn't matter.
+- Subscribing during the trial isn't charged before it ends. Cancelling works from the end of the paid period. While
+  Stripe retries a failed payment the company keeps the Paid plan. Billing is paused while a company is disabled.
+- Admins see each company's plan on the Companies page and can change when its trial ends.
+
+Setting it up in Stripe (test mode first):
+
+1. Product catalog: a product "PropManager Paid" with a recurring, **monthly** price, pricing model **tiered, graduated**:
+   units 1 to 3 at $0 per unit, unit 4 and up at the price per unit, no flat fees. Usage is **not** metered. The app
+   refuses to start a subscription with any other kind of price. Its id is `STRIPE_BILLING_PRICE_ID`.
+2. Settings > Billing > Customer portal: allow changing payment methods and billing details, seeing invoices, and
+   cancelling **at the end of the billing period**. Turn off switching plans and changing quantities. Save it once, or
+   the portal doesn't open.
+3. Developers > Webhooks: `https://YOUR-DOMAIN/api/webhooks/stripe-billing` with `checkout.session.completed`,
+   `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`
+   and `invoice.payment_failed`. Its signing secret is `STRIPE_BILLING_WEBHOOK_SECRET`.
+4. Settings > Billing > Subscriptions and emails: retry failed payments for about 2 weeks, then **cancel the
+   subscription**. Email customers about failed payments.
+5. Settings > Payments > Checkout: limit customers to one subscription.
+
+Going from test to live mode means making all of this again in live mode and changing the three variables. Subscriptions
+made in test mode then no longer count, so those companies are treated as not subscribed.
 
 ## Companies
 

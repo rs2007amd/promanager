@@ -1,6 +1,8 @@
 import type { CompanyAction } from "./generated/prisma/enums";
 import { Prisma } from "./generated/prisma/client";
 import { generateRent } from "./generate-rent";
+import { trySyncBilling } from "./billing";
+import { startTrial } from "./plans";
 import { prisma } from "./prisma";
 import { tablesMissing } from "./property-access";
 
@@ -49,6 +51,7 @@ export function addCompany(actorId: string, name: string): Promise<CompanyResult
     if (await nameTaken(tx, name)) return "taken";
     const company = await tx.company.create({ data: { name } });
     await record(tx, company, "CREATED", actorEmail);
+    await startTrial(tx, company.id, actorEmail);
     return "ok";
   });
 }
@@ -73,14 +76,14 @@ async function giveAllProperties(tx: Tx, userId: string, actorEmail: string, com
   });
 }
 
-export function changeCompany(input: {
+export async function changeCompany(input: {
   actorId: string;
   id: string;
   name: string;
   ownerId: string | null;
 }): Promise<CompanyResult> {
   const { actorId, id, name, ownerId } = input;
-  return asAdmin(actorId, async (tx, actorEmail) => {
+  const result = await asAdmin(actorId, async (tx, actorEmail) => {
     const before = await lockCompany(tx, id);
     if (!before) return "not_found";
     if (await nameTaken(tx, name, id)) return "taken";
@@ -103,6 +106,9 @@ export function changeCompany(input: {
     }
     return "ok";
   });
+  // Invoices go to the new owner
+  if (result === "ok") await trySyncBilling(id);
+  return result;
 }
 
 export async function setCompanyDisabled(input: {
@@ -133,6 +139,8 @@ export async function setCompanyDisabled(input: {
 
   // This month's rent, if it was skipped. Charges that exist aren't added again.
   if (result === "ok" && !disabled) await generateRent(new Date(), { id });
+  // Nobody pays for a company whose managers can't sign in
+  if (result === "ok") await trySyncBilling(id);
   return result;
 }
 

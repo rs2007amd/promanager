@@ -71,7 +71,7 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
 }
 
 export const config = {
-  // Everything except the app's own files, and the Stripe webhook and scheduled
+  // Everything except the app's own files, and the Stripe webhooks and scheduled
   // jobs, which have to keep working during maintenance
-  matcher: ["/((?!_next/static/|_next/image|favicon\\.ico$|api/webhooks/stripe$|api/cron/).*)"],
+  matcher: ["/((?!_next/static/|_next/image|favicon\\.ico$|api/webhooks/stripe(?:-billing)?$|api/cron/).*)"],
 };

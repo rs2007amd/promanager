@@ -62,8 +62,50 @@ model Company {
   disabled       DisabledCompany?
   events         CompanyEvent[]
   invitations    Invitation[]
+  plan           CompanyPlan?
 
   @@index([ownerId])
+}
+
+enum PlanStatus {
+  INTERNAL
+  TRIAL
+  FREE
+  PAID
+  READ_ONLY
+}
+
+// What a company may do and what it pays. A table of its own, so the app keeps
+// working while this migration is still being applied; without a row nothing is
+// limited. INTERNAL is never billed or limited, and the database refuses to
+// change it. The Stripe fields are copies, and Stripe decides.
+model CompanyPlan {
+  companyId            String     @id
+  company              Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  status               PlanStatus
+  trialEndsAt          DateTime?
+  trialClosed          Boolean    @default(false) // the end of the trial was handled
+  firstReminderAt      DateTime?
+  secondReminderAt     DateTime?
+  stripeLive           Boolean? // the ids below are from live mode, not test mode
+  stripeCustomerId     String?    @unique
+  stripeSubscriptionId String?    @unique
+  subscriptionStatus   String?
+  periodEnd            DateTime?
+  cancelAt             DateTime?
+  checkoutSessionId    String? // the last page opened to subscribe
+  billingEmail         String?
+  lastFailedPayment    String? // so Stripe repeating itself isn't recorded twice
+  createdAt            DateTime   @default(now())
+}
+
+// Someone who asked to start a trial. Their account and company are only made
+// when they use the emailed link.
+model Signup {
+  email     String   @id
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }
 
 // Someone asked by email to become a manager of a company. Gone once accepted
@@ -107,10 +149,20 @@ enum CompanyAction {
   OWNER_CHANGED
   DISABLED
   ENABLED
+  TRIAL_STARTED
+  TRIAL_CHANGED
+  TRIAL_ENDED
+  PLAN_CHANGED
+  READ_ONLY_ON
+  READ_ONLY_OFF
+  CANCEL_PLANNED
+  CANCEL_UNDONE
+  PAYMENT_FAILED
 }
 
-// Which admin added, changed, disabled or enabled a company. The name is the
-// one it had after the change.
+// Who added, changed, disabled or enabled a company, and what happened to its
+// plan. The name is the one it had after the change. The actor is "PropManager"
+// or "Stripe" for what happens by itself.
 model CompanyEvent {
   id          String        @id @default(cuid())
   action      CompanyAction
@@ -356,9 +408,18 @@ model Unit {
   status      UnitStatus           @default(VACANT)
   leases      Lease[]
   requests    MaintenanceRequest[]
+  archived    ArchivedUnit?
 
   @@unique([propertyId, unitNumber])
   @@index([status])
+}
+
+// A unit that is no longer managed. It keeps its history, but isn't listed,
+// leased or counted for the plan.
+model ArchivedUnit {
+  unitId     String   @id
+  unit       Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  archivedAt DateTime @default(now())
 }
 
 model Tenant {

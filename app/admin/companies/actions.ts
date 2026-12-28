@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/authz";
 import { addCompany, changeCompany, setCompanyDisabled, type CompanyResult } from "@/lib/companies";
+import { setTrialEnd, type TrialResult } from "@/lib/plans";
 import type { FormState } from "@/lib/form-state";
 
 const nameSchema = z.string().trim().min(2, "At least 2 characters").max(100, "Too long");
@@ -47,6 +48,27 @@ export async function updateCompany(id: string, _prev: FormState, formData: Form
 
   revalidatePath("/admin", "layout");
   return { ok: true };
+}
+
+const trialMessages: Record<Exclude<TrialResult, "ok">, string> = {
+  not_admin: messages.not_admin,
+  not_found: "This company has no plan yet. Try again in a few minutes.",
+  internal: "This company is internal, so it has no trial.",
+  subscribed: "This company has subscribed, so it has no trial to change.",
+};
+
+export async function changeTrial(id: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { user } = await requireAdmin();
+  const day = z.iso.date().safeParse(formData.get("trialEndsAt"));
+  if (!day.success) return { error: "Choose a date." };
+  const trialEndsAt = new Date(`${day.data}T00:00:00Z`);
+  const days = (trialEndsAt.getTime() - Date.now()) / 86_400_000;
+  if (days < -1 || days > 366) return { error: "Choose a date from today up to a year from now." };
+
+  const result = await setTrialEnd({ actorId: user.id, companyId: String(id), trialEndsAt });
+  if (result !== "ok") return { error: trialMessages[result] };
+  revalidatePath("/admin", "layout");
+  return { ok: true, message: "Saved." };
 }
 
 export async function changeCompanyStatus(
