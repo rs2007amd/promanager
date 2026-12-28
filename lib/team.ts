@@ -6,6 +6,7 @@ import type { AccountAction } from "./generated/prisma/enums";
 import { Prisma } from "./generated/prisma/client";
 import { buildHasAccountEmail, buildInviteEmail } from "./invite-email";
 import { LOGIN_LINK_TTL_MINUTES, generateLoginToken, hashLoginToken, isWellFormedLoginToken } from "./login-link";
+import { isReadOnly } from "./plans";
 import { prisma } from "./prisma";
 import { describeAccess, tablesMissing } from "./property-access";
 import { refundAttempt, takeAttempt, type Limit } from "./rate-limit";
@@ -83,6 +84,7 @@ export type InviteResult =
   | "ok"
   | Refusal
   | "company_disabled"
+  | "read_only"
   | "member"
   | "tenant"
   | "account_disabled"
@@ -119,6 +121,7 @@ export async function inviteManager(input: {
     return { actor, company, elsewhere, properties: names };
   });
   if (typeof prepared === "string") return prepared;
+  if (await isReadOnly(companyId)) return "read_only";
 
   const { actor, company, elsewhere, properties } = prepared;
   // Per person across companies, so many owners can't flood one mailbox either

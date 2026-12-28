@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/cron-auth";
+import { runPlans } from "@/lib/run-plans";
 import { sendReminders } from "@/lib/send-reminders";
 
 export async function GET(req: Request) {
@@ -8,5 +9,14 @@ export async function GET(req: Request) {
   }
 
   const result = await sendReminders();
-  return NextResponse.json(result);
+
+  // Trials and subscriptions; never fails the rent reminders
+  let plans = null;
+  try {
+    plans = await runPlans();
+  } catch (error) {
+    console.error("Plans could not be checked", error);
+  }
+
+  return NextResponse.json({ ...result, plans });
 }

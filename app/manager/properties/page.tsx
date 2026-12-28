@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BuildingIcon, PlusIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { requireManagerFilters } from "@/lib/authz";
+import { activeUnits } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 
 export default async function PropertiesPage() {
@@ -10,7 +11,7 @@ export default async function PropertiesPage() {
   const properties = await prisma.property.findMany({
     where: mine.property,
     orderBy: { name: "asc" },
-    include: { units: { select: { status: true } } },
+    include: { units: { where: await activeUnits(mine.companyId), select: { status: true } } },
   });
 
   return (

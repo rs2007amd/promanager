@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireManagerFilters } from "@/lib/authz";
+import { refuseReadOnly, requireManagerFilters } from "@/lib/authz";
 import { monthStart } from "@/lib/dates";
 import { firstCharge } from "@/lib/leases";
+import { getArchivedUnits, getPlan } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { closeCheckoutSession, getStripe } from "@/lib/stripe";
 import type { FormState } from "@/lib/form-state";
@@ -34,6 +35,8 @@ export async function createLease(
   formData: FormData
 ): Promise<FormState> {
   const mine = await requireManagerFilters();
+  const refused = await refuseReadOnly(mine);
+  if (refused) return refused;
   const values = toValues(formData);
 
   const parsed = leaseSchema.safeParse(Object.fromEntries(formData));
@@ -68,9 +71,13 @@ export async function createLease(
   ]);
   if (!tenant) return { error: "Tenant not found.", values };
   if (!unit) return { error: "Unit not found.", values };
+  if ((await getArchivedUnits(mine.companyId)).has(d.unitId)) return { error: "This unit is archived. Restore it first.", values };
   if (activeLease) {
     return { error: "This tenant already has an active lease.", values };
   }
+
+  // Before the migration has run nothing can be archived
+  const canBeArchived = !!(await getPlan(mine.companyId));
 
   const lease = await prisma.$transaction(async (tx) => {
     // Claim the unit only if it is still vacant, so two leases can't collide
@@ -79,6 +86,11 @@ export async function createLease(
       data: { status: "OCCUPIED" },
     });
     if (claimed.count === 0) return null;
+    // Archived at the same moment
+    if (canBeArchived && (await tx.archivedUnit.count({ where: { unitId: d.unitId } })) > 0) {
+      await tx.unit.update({ where: { id: d.unitId }, data: { status: "VACANT" } });
+      return null;
+    }
 
     const created = await tx.lease.create({
       data: {

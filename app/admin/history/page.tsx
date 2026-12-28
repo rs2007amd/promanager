@@ -17,7 +17,7 @@ export default async function HistoryPage() {
 
   return (
     <main className="page">
-      <PageHeader title="History" description="The last 100 changes: managers added, invited, removed or given other properties, accounts disabled, enabled or given a two-step login reset, and companies added, renamed, given an owner, disabled or enabled." />
+      <PageHeader title="History" description="The last 100 changes: managers added, invited, removed or given other properties, accounts disabled, enabled or given a two-step login reset, and companies added, renamed, given an owner, disabled or enabled, and their trials and plans." />
       <HistoryList events={events} />
     </main>
   );

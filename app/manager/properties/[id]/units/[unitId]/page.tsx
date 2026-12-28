@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
+import { ActionButton } from "@/components/action-button";
 import { DeleteButton } from "@/components/delete-button";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
+import { getArchivedUnits } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
-import { deleteUnit, updateUnit } from "../../../actions";
+import { archive, deleteUnit, restoreUnit, updateUnit } from "../../../actions";
 import { UnitForm } from "../../../unit-form";
 
 export default async function EditUnitPage({
@@ -20,6 +22,7 @@ export default async function EditUnitPage({
     include: { property: { select: { name: true } } },
   });
   if (!unit) notFound();
+  const archived = (await getArchivedUnits(mine.companyId)).has(unit.id);
 
   return (
     <main className="page-narrow">
@@ -40,6 +43,19 @@ export default async function EditUnitPage({
             bathrooms: String(Number(unit.bathrooms)),
             monthlyRent: String(Number(unit.monthlyRent)),
           }}
+        />
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="section-title">{archived ? "This unit is archived" : "Archive this unit"}</h2>
+        <p className="text-sm text-muted">
+          {archived
+            ? "It isn't listed, can't be leased and doesn't count for your plan. Its history is kept."
+            : "For a unit you no longer manage. Its leases and maintenance history are kept, but it isn't listed, can't be leased and doesn't count for your plan. You can restore it later."}
+        </p>
+        <ActionButton
+          action={(archived ? restoreUnit : archive).bind(null, id, unit.id)}
+          label={archived ? "Restore unit" : "Archive unit"}
         />
       </section>
 

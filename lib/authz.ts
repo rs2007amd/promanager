@@ -1,5 +1,7 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import type { FormState } from "@/lib/form-state";
+import { isReadOnly } from "@/lib/plans";
 import { getManagerFilters } from "@/lib/property-access";
 
 export async function requireManager() {
@@ -15,6 +17,15 @@ export async function requireManager() {
 export async function requireManagerFilters() {
   const session = await requireManager();
   return getManagerFilters(session.user.id);
+}
+
+export const READ_ONLY = "Your company is read-only, so this can't be changed. The owner can subscribe on the Billing page, or go down to 3 units.";
+
+// What to answer if the company is read-only, or null if it may make changes.
+// Every action that adds or edits something needs this; lib/read-only.test.ts
+// lists the ones that work without.
+export async function refuseReadOnly(mine: { companyId: string }): Promise<FormState | null> {
+  return (await isReadOnly(mine.companyId)) ? { error: READ_ONLY } : null;
 }
 
 // For the header and the Team page. Whether they own it is read from the

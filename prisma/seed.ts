@@ -32,7 +32,7 @@ async function main() {
     data: { name: "Alex Admin", email: "admin@example.com", passwordHash, role: "ADMIN" },
   });
 
-  const { id: companyId } = await prisma.company.create({ data: { name: "ProHome Management", onlinePayments: true } });
+  const { id: companyId } = await prisma.company.create({ data: { name: "ProHome Management", onlinePayments: true, plan: { create: { status: "INTERNAL" } } } });
 
   const { id: ownerId } = await prisma.user.create({
     data: {
@@ -187,7 +187,7 @@ async function main() {
   });
 
   // A second company, to see that the two are kept apart
-  const other = await prisma.company.create({ data: { name: "Riverside Rentals" } });
+  const other = await prisma.company.create({ data: { name: "Riverside Rentals", plan: { create: { status: "TRIAL", trialEndsAt: new Date(Date.now() + 30 * 86_400_000) } } } });
   await prisma.user.create({
     data: { name: "Robin Riverside", email: "riverside@example.com", passwordHash, role: "MANAGER", companyId: other.id },
   });

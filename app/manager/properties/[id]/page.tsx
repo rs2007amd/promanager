@@ -5,9 +5,10 @@ import { DeleteButton } from "@/components/delete-button";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
+import { getArchivedUnits } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { getPropertyCreator, getPropertyManagers, getShareChoices } from "@/lib/property-access";
-import { createUnit, deleteProperty, removeManagerFromProperty, sharePropertyWithManager, updateProperty } from "../actions";
+import { createUnit, deleteProperty, removeManagerFromProperty, restoreUnit, sharePropertyWithManager, updateProperty } from "../actions";
 import { PropertyForm } from "../property-form";
 import { ShareForm } from "../share-form";
 import { UnitForm } from "../unit-form";
@@ -25,11 +26,14 @@ export default async function PropertyPage({
     include: { units: { orderBy: { unitNumber: "asc" } } },
   });
   if (!property) notFound();
-  const [managers, creatorId, choices] = await Promise.all([
+  const [archivedIds, managers, creatorId, choices] = await Promise.all([
+    getArchivedUnits(mine.companyId),
     getPropertyManagers(property),
     getPropertyCreator(id),
     getShareChoices(property),
   ]);
+  const units = property.units.filter((u) => !archivedIds.has(u.id));
+  const archivedUnits = property.units.filter((u) => archivedIds.has(u.id));
   const isCreator = creatorId === mine.userId;
 
   return (
@@ -42,8 +46,8 @@ export default async function PropertyPage({
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
         <section className="space-y-4 lg:col-span-3">
-          <h2 className="section-title">Units ({property.units.length})</h2>
-          {property.units.length === 0 ? (
+          <h2 className="section-title">Units ({units.length})</h2>
+          {units.length === 0 ? (
             <div className="empty py-10">No units yet. Add one below.</div>
           ) : (
             <div className="table-wrap">
@@ -61,7 +65,7 @@ export default async function PropertyPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {property.units.map((u) => (
+                  {units.map((u) => (
                     <tr key={u.id}>
                       <td className="font-medium">{u.unitNumber}</td>
                       <td>{u.bedrooms}</td>
@@ -89,6 +93,21 @@ export default async function PropertyPage({
             <h3 className="section-title">Add a unit</h3>
             <UnitForm action={createUnit.bind(null, property.id)} submitLabel="Add unit" />
           </div>
+
+          {archivedUnits.length > 0 && (
+            <div className="card space-y-3">
+              <h3 className="section-title">Archived units ({archivedUnits.length})</h3>
+              <p className="text-sm text-muted">Their leases and maintenance history are kept. They don&apos;t count for your plan.</p>
+              <ul className="space-y-3">
+                {archivedUnits.map((u) => (
+                  <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="font-medium">Unit {u.unitNumber}</span>
+                    <ActionButton action={restoreUnit.bind(null, property.id, u.id)} label="Restore" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
 
         <aside className="space-y-8 lg:col-span-2">

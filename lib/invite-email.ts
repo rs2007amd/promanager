@@ -2,7 +2,7 @@ import { escapeHtml } from "./reminder-email";
 
 type Message = { subject: string; text: string; html: string };
 
-function build(subject: string, lines: string[], button?: { label: string; url: string }, note?: string): Message {
+export function build(subject: string, lines: string[], button?: { label: string; url: string }, note?: string): Message {
   const text = ["Hello,", "", ...lines, ...(button ? ["", button.url] : []), ...(note ? ["", note] : [])].join("\n");
   const html = `<div style="font-family: Arial, sans-serif; max-width: 520px; line-height: 1.5;">
 <p>Hello,</p>
