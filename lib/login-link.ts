@@ -74,6 +74,24 @@ export function buildLoginLinkEmail(input: { name: string; url: string; minutes?
   return { subject, text, html };
 }
 
+// Instead of a link, for an account that may not sign in. Has no link at all.
+export function buildDisabledEmail(input: { name: string; kind: "sign-in" | "reset" }) {
+  const subject = "Your PropManager account is turned off";
+  const asked = `Someone asked for a link to ${input.kind === "reset" ? "choose a new password" : "sign in"} with this email address.`;
+  const off = "Your account is turned off, so you can't sign in. If you think this is a mistake, contact your property manager or administrator.";
+  const note = "If you didn't ask for this, you can ignore this email.";
+  const text = [`Hello ${input.name},`, "", asked, off, "", note].join("\n");
+
+  const html = `<div style="font-family: Arial, sans-serif; max-width: 520px; line-height: 1.5;">
+<p>Hello ${escapeHtml(input.name)},</p>
+<p>${escapeHtml(asked)}</p>
+<p>${escapeHtml(off)}</p>
+<p style="color: #555;">${escapeHtml(note)}</p>
+</div>`;
+
+  return { subject, text, html };
+}
+
 export function buildResetEmail(input: { name: string; url: string }) {
   const subject = "Choose a new PropManager password";
   const note = `It works once and expires in ${LOGIN_LINK_TTL_MINUTES} minutes. If you didn't ask for this, you can ignore this email; your password stays the same.`;
