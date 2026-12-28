@@ -94,6 +94,35 @@ export async function checkCurrentPassword(userId: string, password: string): Pr
   return null;
 }
 
+export async function hasPassword(userId: string): Promise<boolean> {
+  return (await prisma.user.count({ where: { id: userId, passwordHash: "" } })) === 0;
+}
+
+// For someone who joined by invitation before that asked for a password. There
+// is none to ask for, and they did the second step to get here. Never replaces
+// a password, whatever the page sent.
+export async function setFirstPassword(input: {
+  userId: string;
+  signedInAt: number;
+  next: string;
+  confirm: string;
+}): Promise<PasswordProblem | null> {
+  const { userId, signedInAt, next, confirm } = input;
+  const problem = checkNewPassword(null, next, confirm);
+  if (problem) return problem;
+  const already = { error: "Your account already has a password. Reload the page to change it." };
+  if (await hasPassword(userId)) return already;
+
+  const passwordHash = await bcrypt.hash(next, 12);
+  return prisma.$transaction(async (tx) => {
+    // Checked again in the same statement, so two at once can't both do it
+    const { count } = await tx.user.updateMany({ where: { id: userId, passwordHash: "" }, data: { passwordHash } });
+    if (count === 0) return already;
+    await endSessions(tx, userId, signedInAt);
+    return null;
+  });
+}
+
 // Sets a new password and ends every other session of this person. The one
 // they are using, recognised by when it was signed in, stays.
 export async function changePassword(input: {

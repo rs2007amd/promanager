@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import bcrypt from "bcryptjs";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,6 +45,8 @@ const form = (values: Record<string, string | string[]>) => {
   for (const [key, value] of Object.entries(values)) for (const v of [value].flat()) data.append(key, v);
   return data;
 };
+const PASSWORD = "a few random words";
+const chosen = { next: PASSWORD, confirm: PASSWORD };
 const show = async (page: Promise<ReactNode>) => renderToStaticMarkup(await page);
 
 it("keeps names from adding their own HTML to the invitation email", () => {
@@ -95,7 +98,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
   };
   const joined = async (w: World, access?: Record<string, string | string[]>) => {
     const { email, token } = await invited(w, access);
-    expect(await acceptInvitation({ token, name: "Joe" })).toMatchObject({ ok: true });
+    expect(await acceptInvitation({ token, name: "Joe", password: PASSWORD })).toMatchObject({ ok: true });
     return prisma.user.findUniqueOrThrow({ where: { email } });
   };
   const valid = async (id: string) => (await checkSession(id, "MANAGER", { twoStep: false, signedInAt: Date.now() })) !== "ended";
@@ -143,11 +146,22 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     expect(await page()).toContain(email);
     expect(await prisma.user.count({ where: { email } })).toBe(0);
 
-    expect((await joinCompany({}, form({ token, name: " " }))).fieldErrors?.name).toBeTruthy();
-    await expect(joinCompany({}, form({ token, name: "Joe New", companyId: b.company.id, role: "ADMIN" }))).rejects.toThrow("redirect /two-step");
+    expect((await joinCompany({}, form({ token, name: " ", ...chosen }))).fieldErrors?.name).toBeTruthy();
+    expect(await page()).toContain("Choose a password");
+    // A missing, short or mistyped password uses nothing up and isn't sent back
+    for (const [more, field] of [[{}, "next"], [{ next: "short", confirm: "short" }, "next"], [{ next: PASSWORD, confirm: "mistyped" }, "confirm"]] as const) {
+      const answer = await joinCompany({}, form({ token, name: "Joe New", ...more }));
+      expect(Object.keys(answer.fieldErrors!)).toEqual([field]);
+      expect(JSON.stringify(answer)).not.toContain(PASSWORD);
+    }
+    expect(await prisma.user.count({ where: { email } })).toBe(0);
+    await expect(joinCompany({}, form({ token, name: "Joe New", ...chosen, companyId: b.company.id, role: "ADMIN" }))).rejects.toThrow("redirect /two-step");
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     expect(user).toMatchObject({ name: "Joe New", role: "MANAGER", companyId: a.company.id });
     expect(await getManagerProperties(user.id)).toEqual([a.one.id]);
+    expect(await bcrypt.compare(PASSWORD, user.passwordHash)).toBe(true);
+    // Signed in, but two-step login still comes first
+    expect(await checkSession(user.id, "MANAGER", { twoStep: false, signedInAt: Date.now() })).toBe("pending");
     expect(await actions(email)).toEqual([["INVITED", a.owner.email], ["JOINED", a.owner.email]]);
 
     // Signed in the way an emailed link does it, for this person
@@ -156,7 +170,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     expect(await prisma.loginToken.findUnique({ where: { tokenHash: hashLoginToken(options.token) } })).toMatchObject({ userId: user.id, usedAt: null });
 
     // Once only
-    expect(await joinCompany({}, form({ token, name: "Joe" }))).toMatchObject({ error: expect.stringContaining("already used") });
+    expect(await joinCompany({}, form({ token, name: "Joe", ...chosen }))).toMatchObject({ error: expect.stringContaining("already used") });
     expect(await page()).toContain("Invitation not valid");
   });
 
@@ -175,7 +189,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
 
   it("refuses links that are old, replaced, cancelled or made up", async () => {
     const refused = { ok: false, reason: "expired" };
-    const accept = (token: unknown) => acceptInvitation({ token, name: "Joe" });
+    const accept = (token: unknown) => acceptInvitation({ token, name: "Joe", password: PASSWORD });
 
     const first = await invited(a);
     const { id } = await prisma.invitation.findFirstOrThrow({ where: { email: first.email } });
@@ -201,7 +215,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
 
   it("makes one account when the button is pressed twice at once", async () => {
     const { email, token } = await invited(a);
-    const results = await Promise.all([1, 2, 3].map(() => acceptInvitation({ token, name: "Joe" })));
+    const results = await Promise.all([1, 2, 3].map(() => acceptInvitation({ token, name: "Joe", password: PASSWORD })));
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(await prisma.user.count({ where: { email } })).toBe(1);
   });
@@ -214,7 +228,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
       expect(await invite(w, email)).toMatchObject({ ok: true });
       tokens.push(tokenFor(email));
     }
-    const results = await Promise.all(tokens.map((token) => acceptInvitation({ token, name: "Joe" })));
+    const results = await Promise.all(tokens.map((token) => acceptInvitation({ token, name: "Joe", password: PASSWORD })));
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.find((r) => !r.ok)).toEqual({ ok: false, reason: "has_account" });
     expect(await prisma.user.count({ where: { email } })).toBe(1);
@@ -304,12 +318,14 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     const token = tokenFor(person.email);
     expect(await getInvitation(token)).toMatchObject({ returning: true });
     expect(await valid(person.id)).toBe(false);
-    await expect(joinCompany({}, form({ token }))).rejects.toThrow("redirect /two-step");
+    expect(await show(InvitePage({ searchParams: Promise.resolve({ token }) }))).not.toContain("Choose a password");
+    // The password they had stays, even if the form is changed by hand
+    await expect(joinCompany({}, form({ token, next: "something else entirely", confirm: "something else entirely" }))).rejects.toThrow("redirect /two-step");
     expect(await valid(person.id)).toBe(true);
     // The session from before they were removed stays ended
     expect(await checkSession(person.id, "MANAGER", { twoStep: false, signedInAt: Date.now() - 60_000 })).toBe("ended");
     expect(await getManagerProperties(person.id)).toEqual([a.one.id]);
-    expect(await prisma.user.findUnique({ where: { id: person.id } })).toMatchObject({ name: "Joe", companyId: a.company.id });
+    expect(await prisma.user.findUnique({ where: { id: person.id } })).toMatchObject({ name: "Joe", companyId: a.company.id, passwordHash: person.passwordHash });
   });
 
   it("lets an admin put a removed manager back, but an owner can't undo an admin's disabling", async () => {
@@ -340,7 +356,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     as(admin.id, "ADMIN");
     const email = newEmail();
     expect(await invite(b, email)).toMatchObject({ ok: true });
-    expect(await acceptInvitation({ token: tokenFor(email), name: "Joe" })).toMatchObject({ ok: true });
+    expect(await acceptInvitation({ token: tokenFor(email), name: "Joe", password: PASSWORD })).toMatchObject({ ok: true });
     const { id, companyId } = await prisma.user.findUniqueOrThrow({ where: { email } });
     expect(companyId).toBe(b.company.id);
     expect(await show(CompanyTeamPage({ params: Promise.resolve({ id: b.company.id }) }))).toContain(email);
@@ -355,7 +371,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     const { token } = await invited(b);
     expect(await setOwner(b, limited.id)).toEqual({ ok: true });
     expect(await getManagerProperties(limited.id)).toBeNull();
-    expect(await acceptInvitation({ token, name: "Joe" })).toMatchObject({ reason: "expired" });
+    expect(await acceptInvitation({ token, name: "Joe", password: PASSWORD })).toMatchObject({ reason: "expired" });
     // Not even an admin can limit an owner
     expect(await changeProperties(limited.id, {}, form({ access: "selected", shown: [b.one.id, b.two.id], propertyId: b.one.id }))).toMatchObject({
       error: expect.stringContaining("own the company"),
@@ -375,7 +391,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     expect(await getInvitation(token)).toMatchObject({ email });
     await prisma.accountState.create({ data: { userId: other.id, disabledAt: new Date() } });
     expect(await getInvitation(token)).toBeNull();
-    expect(await acceptInvitation({ token, name: "Joe" })).toMatchObject({ reason: "expired" });
+    expect(await acceptInvitation({ token, name: "Joe", password: PASSWORD })).toMatchObject({ reason: "expired" });
     expect(await prisma.user.count({ where: { email } })).toBe(0);
   });
 
@@ -383,7 +399,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     const { token } = await invited(b);
     await prisma.disabledCompany.create({ data: { companyId: b.company.id } });
     expect(await getInvitation(token)).toBeNull();
-    expect(await acceptInvitation({ token, name: "Joe" })).toMatchObject({ reason: "expired" });
+    expect(await acceptInvitation({ token, name: "Joe", password: PASSWORD })).toMatchObject({ reason: "expired" });
     as(admin.id, "ADMIN");
     expect(await invite(b, newEmail())).toMatchObject({ error: expect.stringContaining("disabled") });
     await prisma.disabledCompany.delete({ where: { companyId: b.company.id } });

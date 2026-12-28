@@ -136,7 +136,8 @@ Online rent all goes to the site's one Stripe account, so only companies with
   Units, leases, payments and requests get their company from the property. The database
   refuses to change it, and refuses a lease between two companies.
 - The owner invites and removes managers on the Team page. Admins can do it for any company, from the Companies page.
-  An invitation is an emailed link that works once, for 7 days. The account is made when they accept, in that company only.
+  An invitation is an emailed link that works once, for 7 days. They choose a password when they
+  accept, which makes the account, in that company only.
 - A removed manager is signed out at once and can't sign in. Their account is kept and marked "Removed". The owner
   can invite them again, and an admin can enable the account. An account an admin disabled can't be reopened by the owner.
 - An email can only have one account, so nobody can be in two companies.
@@ -166,7 +167,8 @@ Online rent all goes to the site's one Stripe account, so only companies with
 - On the live site, `*.vercel.app` addresses redirect to `NEXT_PUBLIC_APP_URL`, because passkeys only work
   there. The Stripe webhook and scheduled jobs are left out, since they don't follow redirects.
 - Everyone can change their password on the Security page. It needs the current
-  one and ends all their other sessions. "Forgot password?" emails a one-time
+  one and ends all their other sessions. Managers who joined by invitation before that asked for
+  a password can set their first one there without it. "Forgot password?" emails a one-time
   link instead. That, and a manager's reset, end all of the person's sessions.
 - Account status is checked on every request, so disabling an account ends its
   sessions at once. Admins see accounts and property names, not leases or payments.
