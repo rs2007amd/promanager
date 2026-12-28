@@ -154,7 +154,8 @@ Online rent all goes to the site's one Stripe account, so only companies with
 - Password sign-in allows 5 failures per email and address (30 per address)
   every 15 minutes. The limits and the Turnstile check run on the server, so
   skipping the form doesn't skip them.
-- Sign-in replies are the same whether or not an email has an account.
+- Sign-in replies are the same whether or not an email has an account. Someone whose account is
+  turned off is told so by email when they ask for a link, or on the page after the right password.
 - Admins and managers need a second step after the password or emailed link: a passkey
   (the device's fingerprint, face or PIN), a code from an authenticator app, or a one-time
   recovery code. Tenants can turn this on for themselves on the Security page. Until the second step

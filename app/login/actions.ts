@@ -16,6 +16,7 @@ import {
   LOGIN_LINK_IP_LIMIT,
   LOGIN_LINK_LIMIT,
   LOGIN_LINK_TTL_MINUTES,
+  buildDisabledEmail,
   buildLoginLinkEmail,
   buildLoginLinkUrl,
   buildResetEmail,
@@ -113,7 +114,17 @@ async function sendLink(kind: AccountLink, email: string, callbackUrl: string | 
     where: { email },
     select: { id: true, name: true },
   });
-  if (!user || (await isDisabled(user.id))) return;
+  if (!user) return;
+  // The page can't say this, because anyone can type in any address
+  if (await isDisabled(user.id)) {
+    try {
+      await sendEmail({ to: email, ...buildDisabledEmail({ name: user.name, kind }) });
+    } catch (error) {
+      console.error("Account turned off email failed", error);
+      await refundAttempt(LOGIN_LINK_LIMIT, email);
+    }
+    return;
+  }
 
   const now = new Date();
   const { token, tokenHash } = generateLoginToken(kind);
