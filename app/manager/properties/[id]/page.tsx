@@ -2,10 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
 import { DeleteButton } from "@/components/delete-button";
+import { LockedForm } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { UpgradePrompt } from "@/components/upgrade-prompt";
 import { requireManagerFilters } from "@/lib/authz";
-import { getArchivedUnits } from "@/lib/plans";
+import { UNIT_LIMIT } from "@/lib/plan-rules";
+import { getArchivedUnits, getLimits } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { getPropertyCreator, getPropertyManagers, getShareChoices } from "@/lib/property-access";
 import { createUnit, deleteProperty, removeManagerFromProperty, restoreUnit, sharePropertyWithManager, updateProperty } from "../actions";
@@ -23,14 +26,15 @@ export default async function PropertyPage({
 
   const property = await prisma.property.findUnique({
     where: { ...mine.property, id },
-    include: { units: { orderBy: { unitNumber: "asc" } } },
+    include: { units: { orderBy: { unitNumber: "asc" } }, company: { select: { ownerId: true } } },
   });
   if (!property) notFound();
-  const [archivedIds, managers, creatorId, choices] = await Promise.all([
+  const [archivedIds, managers, creatorId, choices, { readOnly, unitsFull }] = await Promise.all([
     getArchivedUnits(mine.companyId),
     getPropertyManagers(property),
     getPropertyCreator(id),
     getShareChoices(property),
+    getLimits(mine.companyId),
   ]);
   const units = property.units.filter((u) => !archivedIds.has(u.id));
   const archivedUnits = property.units.filter((u) => archivedIds.has(u.id));
@@ -48,7 +52,7 @@ export default async function PropertyPage({
         <section className="space-y-4 lg:col-span-3">
           <h2 className="section-title">Units ({units.length})</h2>
           {units.length === 0 ? (
-            <div className="empty py-10">No units yet. Add one below.</div>
+            <div className="empty py-10">No units yet.{!readOnly && !unitsFull && " Add one below."}</div>
           ) : (
             <div className="table-wrap">
               <table className="table">
@@ -79,7 +83,7 @@ export default async function PropertyPage({
                           href={`/manager/properties/${property.id}/units/${u.id}`}
                           className="btn btn-secondary btn-sm"
                         >
-                          Edit
+                          {readOnly ? "View" : "Edit"}
                         </Link>
                       </td>
                     </tr>
@@ -89,20 +93,28 @@ export default async function PropertyPage({
             </div>
           )}
 
-          <div className="card space-y-4">
-            <h3 className="section-title">Add a unit</h3>
-            <UnitForm action={createUnit.bind(null, property.id)} submitLabel="Add unit" />
-          </div>
+          {!readOnly && (
+            <div className="card space-y-4">
+              <h3 className="section-title">Add a unit</h3>
+              {unitsFull ? (
+                <UpgradePrompt text={UNIT_LIMIT} isOwner={property.company.ownerId === mine.userId} />
+              ) : (
+                <UnitForm action={createUnit.bind(null, property.id)} submitLabel="Add unit" />
+              )}
+            </div>
+          )}
 
           {archivedUnits.length > 0 && (
             <div className="card space-y-3">
               <h3 className="section-title">Archived units ({archivedUnits.length})</h3>
-              <p className="text-sm text-muted">Their leases and maintenance history are kept. They don&apos;t count for your plan.</p>
+              <p className="text-sm text-muted">Their leases and maintenance history are kept. They don&apos;t count for your plan.{(readOnly || unitsFull) && " You can't restore them right now, because your plan has no room for more units."}</p>
               <ul className="space-y-3">
                 {archivedUnits.map((u) => (
                   <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span className="font-medium">Unit {u.unitNumber}</span>
-                    <ActionButton action={restoreUnit.bind(null, property.id, u.id)} label="Restore" />
+                    <fieldset disabled={readOnly || unitsFull}>
+                      <ActionButton action={restoreUnit.bind(null, property.id, u.id)} label="Restore" />
+                    </fieldset>
                   </li>
                 ))}
               </ul>
@@ -113,18 +125,20 @@ export default async function PropertyPage({
         <aside className="space-y-8 lg:col-span-2">
           <section className="card space-y-4">
             <h2 className="section-title">Details</h2>
-            <PropertyForm
-              action={updateProperty.bind(null, property.id)}
-              submitLabel="Save changes"
-              defaults={{
-                name: property.name,
-                address: property.address,
-                city: property.city,
-                state: property.state,
-                zip: property.zip,
-                propertyType: property.propertyType,
-              }}
-            />
+            <LockedForm locked={readOnly}>
+              <PropertyForm
+                action={updateProperty.bind(null, property.id)}
+                submitLabel="Save changes"
+                defaults={{
+                  name: property.name,
+                  address: property.address,
+                  city: property.city,
+                  state: property.state,
+                  zip: property.zip,
+                  propertyType: property.propertyType,
+                }}
+              />
+            </LockedForm>
           </section>
 
           <section className="card space-y-4">
@@ -155,7 +169,9 @@ export default async function PropertyPage({
               They can see and change everything here: units, tenants, leases, rent and maintenance. Only {isCreator ? "you" : "the manager who created this property"} or an admin can remove
               them later.
             </p>
-            <ShareForm action={sharePropertyWithManager.bind(null, property.id)} managers={choices} />
+            <LockedForm locked={readOnly}>
+              <ShareForm action={sharePropertyWithManager.bind(null, property.id)} managers={choices} />
+            </LockedForm>
           </section>
 
           <section className="card-danger space-y-3">

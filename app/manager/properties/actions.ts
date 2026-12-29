@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { READ_ONLY, refuseReadOnly, requireManagerFilters } from "@/lib/authz";
 import { trySyncBilling } from "@/lib/billing";
-import { FREE_UNITS } from "@/lib/plan-rules";
+import { UNIT_LIMIT } from "@/lib/plan-rules";
 import { addUnit, archiveUnit, settlePlan, type ArchiveResult, type UnitResult } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
@@ -58,7 +58,7 @@ async function unitsChanged(companyId: string) {
 async function noRoom(mine: { userId: string; companyId: string }, result: Exclude<UnitResult, "ok">): Promise<FormState> {
   if (result === "read_only") return { error: READ_ONLY };
   const isOwner = (await prisma.company.count({ where: { id: mine.companyId, ownerId: mine.userId } })) > 0;
-  return { upgrade: { text: `The Free plan has up to ${FREE_UNITS} units. On the Paid plan the first ${FREE_UNITS} stay free, and you pay only for the ones after that.`, isOwner } };
+  return { upgrade: { text: UNIT_LIMIT, isOwner } };
 }
 
 // ---------- Properties ----------

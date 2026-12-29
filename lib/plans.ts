@@ -104,6 +104,14 @@ export async function isReadOnly(companyId: string): Promise<boolean> {
   return isLocked(await currentPlan(companyId));
 }
 
+// What to turn off on a page. addUnit and refuseReadOnly are what really decide.
+export async function getLimits(companyId: string): Promise<{ readOnly: boolean; unitsFull: boolean }> {
+  const plan = await currentPlan(companyId);
+  const readOnly = isLocked(plan);
+  const limited = plan?.status === "FREE" && billingReady();
+  return { readOnly, unitsFull: limited && (await countUnits(prisma, companyId)) >= FREE_UNITS };
+}
+
 export type UnitResult = "ok" | "limit" | "read_only";
 
 // Adds or restores a unit if the plan has room for it. Two at the same moment

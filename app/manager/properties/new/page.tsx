@@ -1,10 +1,12 @@
+import { LockedForm } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
+import { isReadOnly } from "@/lib/plans";
 import { createProperty } from "../actions";
 import { PropertyForm } from "../property-form";
 
 export default async function NewPropertyPage() {
-  await requireManager();
+  const { companyId } = await requireManagerFilters();
 
   return (
     <main className="page-narrow">
@@ -14,7 +16,9 @@ export default async function NewPropertyPage() {
         back={{ href: "/manager/properties", label: "All properties" }}
       />
       <div className="card">
-        <PropertyForm action={createProperty} submitLabel="Create property" />
+        <LockedForm locked={await isReadOnly(companyId)}>
+          <PropertyForm action={createProperty} submitLabel="Create property" />
+        </LockedForm>
       </div>
     </main>
   );

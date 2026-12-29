@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { AlertIcon } from "@/components/icons";
+import { LOCKED } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
 import { requireManagerFilters } from "@/lib/authz";
-import { activeUnits } from "@/lib/plans";
+import { activeUnits, isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { createLease } from "../actions";
 import { LeaseForm } from "../lease-form";
@@ -10,6 +11,7 @@ import { LeaseForm } from "../lease-form";
 export default async function NewLeasePage() {
   const mine = await requireManagerFilters();
 
+  const readOnly = await isReadOnly(mine.companyId);
   const active = await activeUnits(mine.companyId);
   const [tenants, units] = await Promise.all([
     // Only tenants who don't already have an active lease
@@ -40,7 +42,11 @@ export default async function NewLeasePage() {
         back={{ href: "/manager/leases", label: "All leases" }}
       />
 
-      {missing ? (
+      {readOnly ? (
+        <div className="empty">
+          <p>{LOCKED}</p>
+        </div>
+      ) : missing ? (
         <div className="empty">
           <span className="grid size-10 place-items-center rounded-full bg-warning-soft text-warning">
             <AlertIcon className="size-5" />

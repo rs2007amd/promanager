@@ -147,6 +147,8 @@ Online rent all goes to the site's one Stripe account, so only companies with
 - In a read-only company nothing is deleted and tenants notice no difference. Managers can still see everything, mark
   rent as paid, end leases, update maintenance requests, remove managers, and archive or delete units. It ends when the
   owner subscribes or the company is down to 3 units. `lib/read-only.test.ts` lists what works and what doesn't.
+- What can't be saved is turned off on the page (`components/locked.tsx`): in a read-only company forms and buttons that add
+  or edit, and at 3 units on the Free plan adding and restoring units. The server checks again, and that is what counts.
 - Units with a history can't be deleted, but can be archived: they keep their history and don't count.
 - The daily `send-reminders` job emails owners 7 and 2 days before a trial ends (day 23 and 28), ends trials, and
   corrects anything Stripe missed. A trial that ended also counts at once when someone opens a page.

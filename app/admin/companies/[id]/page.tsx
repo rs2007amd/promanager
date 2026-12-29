@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Team } from "@/components/team";
 import { requireAdmin } from "@/lib/authz";
+import { isReadOnly } from "@/lib/plans";
 import { getTeam } from "@/lib/team";
 
 export const metadata: Metadata = { title: "Company team" };
@@ -19,7 +20,7 @@ export default async function CompanyTeamPage({ params }: { params: Promise<{ id
         description="Its managers and invitations. What you do here is kept in the history."
         back={{ href: "/admin/companies", label: "All companies" }}
       />
-      <Team team={team} />
+      <Team team={team} readOnly={await isReadOnly(team.company.id)} />
     </main>
   );
 }
