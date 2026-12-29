@@ -52,6 +52,8 @@ export function dueReminder(
   return left <= 7 * DAY_MS && !plan.firstReminderAt ? "first" : null;
 }
 
+export const UNIT_LIMIT = `The Free plan has up to ${FREE_UNITS} units. On the Paid plan the first ${FREE_UNITS} stay free, and you pay only for the ones after that.`;
+
 // What Stripe charges for each unit after the free ones, in cents
 export type UnitPrice = { cents: number; currency: string };
 

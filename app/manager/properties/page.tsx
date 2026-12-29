@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { BuildingIcon, PlusIcon } from "@/components/icons";
+import { LockedLink } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
 import { requireManagerFilters } from "@/lib/authz";
-import { activeUnits } from "@/lib/plans";
+import { activeUnits, isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 
 export default async function PropertiesPage() {
   const mine = await requireManagerFilters();
+  const readOnly = await isReadOnly(mine.companyId);
 
   const properties = await prisma.property.findMany({
     where: mine.property,
@@ -20,9 +22,9 @@ export default async function PropertiesPage() {
         title="Properties"
         description={`${properties.length} ${properties.length === 1 ? "property" : "properties"} in your portfolio`}
         actions={
-          <Link href="/manager/properties/new" className="btn btn-primary">
+          <LockedLink locked={readOnly} href="/manager/properties/new" className="btn btn-primary">
             <PlusIcon /> Add property
-          </Link>
+          </LockedLink>
         }
       />
 
@@ -37,9 +39,9 @@ export default async function PropertiesPage() {
               ? "You haven't been given any properties. Ask an admin for access, or add one yourself."
               : "Add your first property to start tracking units and leases."}
           </p>
-          <Link href="/manager/properties/new" className="btn btn-primary btn-sm mt-1">
+          <LockedLink locked={readOnly} href="/manager/properties/new" className="btn btn-primary btn-sm mt-1">
             <PlusIcon className="size-3.5" /> Add property
-          </Link>
+          </LockedLink>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

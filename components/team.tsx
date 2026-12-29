@@ -2,12 +2,13 @@ import { cancelInvite, removeTeamManager, sendAgain, sendInvitation } from "@/ap
 import type { getTeam } from "@/lib/team";
 import { ActionButton } from "./action-button";
 import { InviteForm } from "./invite-form";
+import { LockedForm } from "./locked";
 import { Badge, StatusBadge } from "./status-badge";
 
 const formatDate = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
 // The managers of one company, for its owner and for admins
-export function Team({ team }: { team: NonNullable<Awaited<ReturnType<typeof getTeam>>> }) {
+export function Team({ team, readOnly }: { team: NonNullable<Awaited<ReturnType<typeof getTeam>>>; readOnly: boolean }) {
   const { company, properties, managers, invitations } = team;
 
   return (
@@ -65,7 +66,9 @@ export function Team({ team }: { team: NonNullable<Awaited<ReturnType<typeof get
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <ActionButton action={sendAgain.bind(null, company.id, i.id)} label="Send again" />
+                    <fieldset disabled={readOnly}>
+                      <ActionButton action={sendAgain.bind(null, company.id, i.id)} label="Send again" />
+                    </fieldset>
                     <ActionButton
                       action={cancelInvite.bind(null, company.id, i.id)}
                       label="Cancel"
@@ -86,7 +89,9 @@ export function Team({ team }: { team: NonNullable<Awaited<ReturnType<typeof get
             They get an email with a link. When they accept, they join {company.name} and no other company, and set up
             two-step login.
           </p>
-          <InviteForm action={sendInvitation.bind(null, company.id)} properties={properties} />
+          <LockedForm locked={readOnly} note="This company is read-only, so nobody can be invited.">
+            <InviteForm action={sendInvitation.bind(null, company.id)} properties={properties} />
+          </LockedForm>
         </section>
       </aside>
     </div>

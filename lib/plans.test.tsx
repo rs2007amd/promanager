@@ -4,11 +4,23 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type Stripe from "stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { changeTrial } from "@/app/admin/companies/actions";
+import CompanyTeamPage from "@/app/admin/companies/[id]/page";
 import HistoryPage from "@/app/admin/history/page";
 import { manageBilling, subscribe } from "@/app/manager/billing/actions";
 import BillingPage from "@/app/manager/billing/page";
 import { archive, createUnit, deleteUnit, restoreUnit } from "@/app/manager/properties/actions";
+import PropertyPage from "@/app/manager/properties/[id]/page";
+import UnitPage from "@/app/manager/properties/[id]/units/[unitId]/page";
+import NewPropertyPage from "@/app/manager/properties/new/page";
+import PropertiesPage from "@/app/manager/properties/page";
 import { createLease } from "@/app/manager/leases/actions";
+import NewLeasePage from "@/app/manager/leases/new/page";
+import LeasesPage from "@/app/manager/leases/page";
+import ManagerDashboard from "@/app/manager/page";
+import TeamPage from "@/app/manager/team/page";
+import TenantPage from "@/app/manager/tenants/[id]/page";
+import NewTenantPage from "@/app/manager/tenants/new/page";
+import TenantsPage from "@/app/manager/tenants/page";
 import { PlanNotice } from "@/components/plan-notice";
 import { getUnitPrice } from "./billing-stripe";
 import { handleBillingEvent, syncBilling } from "./billing";
@@ -215,6 +227,98 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
     as(manager.id);
     expect(await createUnit(w.property.id, {}, form({ unitNumber: "9", bedrooms: "1", bathrooms: "1", monthlyRent: "900" }))).toMatchObject({ upgrade: { isOwner: false } });
     expect(await prisma.unit.count({ where: { propertyId: w.property.id } })).toBe(3);
+  });
+
+  // What someone can click: buttons that aren't disabled, themselves or by the
+  // fieldset around them, and links to a page for adding something
+  const usable = (html: string) => {
+    const found: string[] = [];
+    const fieldsets: boolean[] = [];
+    for (const [, fieldset, tag, attributes, label = ""] of html.matchAll(/<(?:(\/?fieldset)|(button|a))\b([^>]*)>(?:(?<=<(?:button|a)\b[^>]*>)([^]*?)<\/\2>)?/g)) {
+      const off = / disabled=/.test(attributes);
+      if (fieldset === "fieldset") fieldsets.push(off);
+      else if (fieldset) fieldsets.pop();
+      else if (tag === "a" ? /\/new"/.test(attributes) : !off && !fieldsets.includes(true)) found.push(label.replace(/<[^>]+>/g, "").trim());
+    }
+    return found;
+  };
+
+  it("turns off what can't be saved, and nothing else", async () => {
+    const w = await build(4);
+    const manager = await addUser("MANAGER", w.id);
+    const tenant = await prisma.tenant.create({ data: { user: { create: { name: "T", email: `t${next++}@${tag}.test`, passwordHash: "x", role: "TENANT", companyId: w.id } } } });
+    await prisma.invitation.create({ data: { companyId: w.id, email: `i${next++}@${tag}.test`, tokenHash: randomUUID(), invitedById: w.owner.id, allProperties: true, expiresAt: inDays(5) } });
+    await prisma.property.update({ where: { id: w.property.id }, data: { units: { create: { unitNumber: "old", bedrooms: 1, bathrooms: 1, monthlyRent: 900, archived: { create: {} } } } } });
+    const old = await prisma.unit.findFirstOrThrow({ where: { propertyId: w.property.id, unitNumber: "old" } });
+    const property = () => show(PropertyPage({ params: Promise.resolve({ id: w.property.id }) }));
+    const unit = (unitId: string) => show(UnitPage({ params: Promise.resolve({ id: w.property.id, unitId }) }));
+    const look = async () => {
+      as(admin.id, "ADMIN");
+      const byAdmin = await show(CompanyTeamPage({ params: Promise.resolve({ id: w.id }) }));
+      as(w.owner.id);
+      const pages = {
+        dashboard: await show(ManagerDashboard()),
+        properties: await show(PropertiesPage()),
+        newProperty: await show(NewPropertyPage()),
+        property: await property(),
+        unit: await unit(w.units[0].id),
+        archivedUnit: await unit(old.id),
+        tenants: await show(TenantsPage()),
+        newTenant: await show(NewTenantPage()),
+        tenant: await show(TenantPage({ params: Promise.resolve({ id: tenant.id }) })),
+        leases: await show(LeasesPage()),
+        newLease: await show(NewLeasePage()),
+        team: await show(TeamPage()),
+        byAdmin,
+      };
+      return Object.fromEntries(Object.entries(pages).map(([name, html]) => [name, usable(html)]));
+    };
+    const team = ["Remove", "Send again", "Cancel", "Send invitation"];
+    const everything = {
+      dashboard: ["New lease"],
+      properties: ["Add property"],
+      newProperty: ["Create property"],
+      property: ["Add unit", "Restore", "Save changes", "Share property", "Delete property"],
+      unit: ["Save changes", "Archive unit", "Delete unit"],
+      archivedUnit: ["Save changes", "Restore unit", "Delete unit"],
+      tenants: ["Add tenant"],
+      newTenant: ["Create tenant"],
+      tenant: ["Save changes", "Reset password", "Delete tenant"],
+      leases: ["New lease"],
+      newLease: ["Create lease"],
+      team,
+      byAdmin: team,
+    };
+    // Sharing needs a manager who doesn't have the property yet
+    await prisma.managerLimit.create({ data: { userId: manager.id } });
+    expect(await look()).toEqual(everything);
+
+    await endTrial(w);
+    expect(await status(w)).toBe("READ_ONLY");
+    expect(await look()).toEqual({
+      ...Object.fromEntries(Object.keys(everything).map((name) => [name, []])),
+      property: ["Delete property"],
+      unit: ["Archive unit", "Delete unit"],
+      archivedUnit: ["Delete unit"],
+      tenant: ["Reset password", "Delete tenant"],
+      team: ["Remove", "Cancel"],
+      byAdmin: ["Remove", "Cancel"],
+    });
+    expect(await property()).not.toContain("Add a unit");
+
+    // At the limit of the Free plan only units can't be added
+    as(w.owner.id);
+    await go(deleteUnit(w.property.id, w.units[0].id, {}));
+    expect(await status(w)).toBe("FREE");
+    w.units.shift();
+    const full = { ...everything, property: everything.property.slice(2), archivedUnit: ["Save changes", "Delete unit"] };
+    expect(await look()).toEqual(full);
+    expect(await property()).toContain('href="/manager/billing"');
+
+    // With room again, everything is back
+    await go(deleteUnit(w.property.id, w.units[0].id, {}));
+    w.units.shift();
+    expect(await look()).toEqual(everything);
   });
 
   it("lets only one of two units added at once be the 3rd", async () => {

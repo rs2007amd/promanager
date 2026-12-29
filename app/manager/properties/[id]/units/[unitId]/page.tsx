@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
 import { DeleteButton } from "@/components/delete-button";
+import { LockedForm } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
-import { getArchivedUnits } from "@/lib/plans";
+import { getArchivedUnits, getLimits } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { archive, deleteUnit, restoreUnit, updateUnit } from "../../../actions";
 import { UnitForm } from "../../../unit-form";
@@ -23,6 +24,8 @@ export default async function EditUnitPage({
   });
   if (!unit) notFound();
   const archived = (await getArchivedUnits(mine.companyId)).has(unit.id);
+  const { readOnly, unitsFull } = await getLimits(mine.companyId);
+  const noRestore = archived && (readOnly || unitsFull);
 
   return (
     <main className="page-narrow">
@@ -34,16 +37,18 @@ export default async function EditUnitPage({
       />
 
       <section className="card">
-        <UnitForm
-          action={updateUnit.bind(null, unit.id)}
-          submitLabel="Save changes"
-          defaults={{
-            unitNumber: unit.unitNumber,
-            bedrooms: String(unit.bedrooms),
-            bathrooms: String(Number(unit.bathrooms)),
-            monthlyRent: String(Number(unit.monthlyRent)),
-          }}
-        />
+        <LockedForm locked={readOnly}>
+          <UnitForm
+            action={updateUnit.bind(null, unit.id)}
+            submitLabel="Save changes"
+            defaults={{
+              unitNumber: unit.unitNumber,
+              bedrooms: String(unit.bedrooms),
+              bathrooms: String(Number(unit.bathrooms)),
+              monthlyRent: String(Number(unit.monthlyRent)),
+            }}
+          />
+        </LockedForm>
       </section>
 
       <section className="card space-y-3">
@@ -52,11 +57,14 @@ export default async function EditUnitPage({
           {archived
             ? "It isn't listed, can't be leased and doesn't count for your plan. Its history is kept."
             : "For a unit you no longer manage. Its leases and maintenance history are kept, but it isn't listed, can't be leased and doesn't count for your plan. You can restore it later."}
+          {noRestore && " You can't restore it right now, because your plan has no room for more units."}
         </p>
-        <ActionButton
-          action={(archived ? restoreUnit : archive).bind(null, id, unit.id)}
-          label={archived ? "Restore unit" : "Archive unit"}
-        />
+        <fieldset disabled={noRestore}>
+          <ActionButton
+            action={(archived ? restoreUnit : archive).bind(null, id, unit.id)}
+            label={archived ? "Restore unit" : "Archive unit"}
+          />
+        </fieldset>
       </section>
 
       <section className="card-danger space-y-3">

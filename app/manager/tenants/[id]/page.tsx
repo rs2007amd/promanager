@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
 import { DeleteButton } from "@/components/delete-button";
 import { ArrowRightIcon } from "@/components/icons";
+import { LockedForm } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
+import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { deleteTenant, resetTenantPassword, updateTenant } from "../actions";
 import { TenantForm } from "../tenant-form";
@@ -31,6 +33,7 @@ export default async function TenantPage({
   });
   if (!tenant) notFound();
   // Not while they lease at a property this manager doesn't have
+  const readOnly = await isReadOnly(mine.companyId);
   const canEdit = (await prisma.tenant.count({ where: { ...mine.editableTenant, id } })) > 0;
 
   const fmt = (d: Date) =>
@@ -49,15 +52,17 @@ export default async function TenantPage({
           <section className="card space-y-4">
             <h2 className="section-title">Details</h2>
             {canEdit ? (
-              <TenantForm
-                action={updateTenant.bind(null, tenant.id)}
-                submitLabel="Save changes"
-                defaults={{
-                  name: tenant.user.name,
-                  email: tenant.user.email,
-                  phone: tenant.phone ?? "",
-                }}
-              />
+              <LockedForm locked={readOnly}>
+                <TenantForm
+                  action={updateTenant.bind(null, tenant.id)}
+                  submitLabel="Save changes"
+                  defaults={{
+                    name: tenant.user.name,
+                    email: tenant.user.email,
+                    phone: tenant.phone ?? "",
+                  }}
+                />
+              </LockedForm>
             ) : (
               <p className="text-sm text-muted">
                 This tenant now leases at a property you don&rsquo;t manage, so you can&rsquo;t change their details or

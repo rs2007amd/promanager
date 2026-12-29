@@ -1,10 +1,12 @@
+import { LockedForm } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
-import { requireManager } from "@/lib/authz";
+import { requireManagerFilters } from "@/lib/authz";
+import { isReadOnly } from "@/lib/plans";
 import { createTenant } from "../actions";
 import { TenantForm } from "../tenant-form";
 
 export default async function NewTenantPage() {
-  await requireManager();
+  const { companyId } = await requireManagerFilters();
 
   return (
     <main className="page-narrow">
@@ -14,7 +16,9 @@ export default async function NewTenantPage() {
         back={{ href: "/manager/tenants", label: "All tenants" }}
       />
       <div className="card">
-        <TenantForm action={createTenant} submitLabel="Create tenant" />
+        <LockedForm locked={await isReadOnly(companyId)}>
+          <TenantForm action={createTenant} submitLabel="Create tenant" />
+        </LockedForm>
       </div>
     </main>
   );
