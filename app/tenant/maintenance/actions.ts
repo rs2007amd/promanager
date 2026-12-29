@@ -2,12 +2,10 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { RequestStatus } from "@/lib/generated/prisma/enums";
 import { auth } from "@/auth";
 import { getTenantCompany } from "@/lib/company-status";
 import { PHOTO_TYPES, photosReady, savePhoto } from "@/lib/photos";
 import { prisma } from "@/lib/prisma";
-import { requireManagerFilters } from "@/lib/authz";
 
 const MAX_BYTES = 4 * 1024 * 1024; // Vercel caps request bodies at ~4.5 MB
 
@@ -75,15 +73,4 @@ export async function submitMaintenanceRequest(
   revalidatePath("/tenant/maintenance");
   revalidatePath("/manager/maintenance");
   return { ok: true };
-}
-
-export async function updateRequestStatus(id: string, status: RequestStatus) {
-  const mine = await requireManagerFilters();
-  const safeStatus = z.nativeEnum(RequestStatus).parse(status);
-  await prisma.maintenanceRequest.update({
-    where: { ...mine.request, id },
-    data: { status: safeStatus },
-  });
-  revalidatePath("/manager/maintenance");
-  revalidatePath("/tenant/maintenance");
 }

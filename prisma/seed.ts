@@ -186,6 +186,13 @@ async function main() {
     ],
   });
 
+  await prisma.contractor.createMany({
+    data: [
+      { companyId, name: "Capitol Plumbing", trade: "PLUMBER", phone: "334-555-0111", email: "plumber@example.com", licenseNumber: "PL-1001", insuranceExpiresAt: monthStart(8) },
+      { companyId, name: "Dixie Electric", trade: "ELECTRICIAN", phone: "334-555-0122", insuranceExpiresAt: monthStart(-1) },
+    ],
+  });
+
   // A second company, to see that the two are kept apart
   const other = await prisma.company.create({ data: { name: "Riverside Rentals", plan: { create: { status: "TRIAL", trialEndsAt: new Date(Date.now() + 30 * 86_400_000) } } } });
   await prisma.user.create({

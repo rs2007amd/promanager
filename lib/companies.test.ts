@@ -12,6 +12,7 @@ import { createLease, endLease, markPaymentPaid } from "@/app/manager/leases/act
 import LeasePage from "@/app/manager/leases/[id]/page";
 import NewLeasePage from "@/app/manager/leases/new/page";
 import LeasesPage from "@/app/manager/leases/page";
+import { completeRequest } from "@/app/manager/maintenance/actions";
 import ManagerMaintenance from "@/app/manager/maintenance/page";
 import ManagerDashboard from "@/app/manager/page";
 import {
@@ -31,7 +32,7 @@ import { createTenant, deleteTenant, resetTenantPassword, updateTenant } from "@
 import TenantPage from "@/app/manager/tenants/[id]/page";
 import TenantsPage from "@/app/manager/tenants/page";
 import { createRentCheckout } from "@/app/tenant/actions";
-import { submitMaintenanceRequest, updateRequestStatus } from "@/app/tenant/maintenance/actions";
+import { submitMaintenanceRequest } from "@/app/tenant/maintenance/actions";
 import TenantMaintenance from "@/app/tenant/maintenance/page";
 import TenantHome from "@/app/tenant/page";
 import TenantPayments from "@/app/tenant/payments/page";
@@ -225,7 +226,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
           expect(await resetTenantPassword(id, {})).toMatchObject(notFound);
           expect(await deleteTenant(id, {})).toMatchObject(notFound);
         }
-        await expect(updateRequestStatus(them.request.id, "RESOLVED")).rejects.toThrow();
+        expect(await completeRequest(them.request.id, {}, form({ cost: "1" }))).toMatchObject(notFound);
         await expect(createRentCheckout(them.payment.id)).rejects.toThrow("Forbidden");
         expect(checkout).not.toHaveBeenCalled();
       }
