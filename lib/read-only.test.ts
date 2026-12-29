@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import * as contractors from "@/app/manager/contractors/actions";
 import * as leases from "@/app/manager/leases/actions";
+import * as repairs from "@/app/manager/maintenance/actions";
 import * as properties from "@/app/manager/properties/actions";
 import * as tenants from "@/app/manager/tenants/actions";
 import * as team from "@/app/team-actions";
@@ -34,7 +36,9 @@ const ALLOWED = [
   // Getting down to 3 units
   "deleteProperty", "deleteUnit", "archive", "endLease", "deleteTenant",
   // Tenants notice no difference
-  "markPaymentPaid", "resetTenantPassword", "updateRequestStatus",
+  "markPaymentPaid", "resetTenantPassword",
+  // Repairs, including finding someone to do them
+  "createContractor", "updateContractor", "deleteContractor", "assignRequest", "sendLinkAgain", "completeRequest", "reopenRequest", "deleteJobPhoto",
   // Keeping people out, and paying
   "removeManagerFromProperty", "cancelInvite", "removeTeamManager", "subscribe", "manageBilling",
 ];
@@ -149,7 +153,17 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
 
   it("still lets managers handle repairs and rent, end leases and get down to 3 units", async () => {
     as(w.owner.id);
-    await maintenance.updateRequestStatus(w.request.id, "RESOLVED");
+    const plumber = { name: `Plumber ${tag}`, trade: "PLUMBER", phone: "334-555-0100", email: `plumber@${tag}.test`, notes: "", licenseNumber: "", insuranceExpiresAt: "" };
+    await expect(contractors.createContractor(w.request.id, {}, form(plumber))).rejects.toThrow(`redirect /manager/maintenance/${w.request.id}?contractor=`);
+    const { id: contractorId } = await prisma.contractor.findFirstOrThrow({ where: { companyId: w.company.id } });
+    expect(await contractors.updateContractor(contractorId, {}, form({ ...plumber, notes: "Fast" }))).toMatchObject({ ok: true });
+    const visit = { date: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10), start: "09:00", end: "11:00" };
+    expect(await repairs.assignRequest(w.request.id, {}, form({ who: contractorId, ...visit }))).toMatchObject({ ok: true });
+    expect(await repairs.sendLinkAgain(w.request.id, {})).toMatchObject({ ok: true });
+    expect(await repairs.completeRequest(w.request.id, {}, form({ cost: "80" }))).toMatchObject({ ok: true });
+    expect(await repairs.reopenRequest(w.request.id, {})).toMatchObject({ ok: true });
+    expect(await repairs.completeRequest(w.request.id, {}, form({}))).toMatchObject({ ok: true });
+    await expect(contractors.deleteContractor(contractorId, {})).rejects.toThrow("redirect");
     expect(await prisma.maintenanceRequest.findUnique({ where: { id: w.request.id } })).toMatchObject({ status: "RESOLVED" });
     expect(await leases.markPaymentPaid(w.payment.id, {}, form({ method: "cash" }))).toEqual({ ok: true });
     expect(await tenants.resetTenantPassword(w.tenant.tenant!.id, {})).toHaveProperty("message");

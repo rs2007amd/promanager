@@ -1,8 +1,11 @@
+import Link from "next/link";
 import { ImageIcon, WrenchIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
-import { StatusSelect } from "@/components/status-select";
+import { Badge, StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
+import { getJobs } from "@/lib/jobs";
 import { prisma } from "@/lib/prisma";
+import { formatVisit, jobStatus, visitOf } from "@/lib/visits";
 
 export default async function ManagerMaintenance() {
   const mine = await requireManagerFilters();
@@ -15,13 +18,14 @@ export default async function ManagerMaintenance() {
       unit: { include: { property: { select: { name: true } } } },
     },
   });
+  const jobs = await getJobs(requests.map((r) => r.id));
   const open = requests.filter((r) => r.status !== "RESOLVED").length;
 
   return (
     <main className="page">
       <PageHeader
         title="Maintenance requests"
-        description={`${open} open · ${requests.length - open} resolved`}
+        description={`${open} open · ${requests.length - open} completed`}
       />
       {requests.length === 0 ? (
         <div className="empty">
@@ -39,15 +43,22 @@ export default async function ManagerMaintenance() {
                 <th>Request</th>
                 <th>Tenant</th>
                 <th>Property / Unit</th>
+                <th>Handled by</th>
                 <th>Photo</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {requests.map((r) => (
+              {requests.map((r) => {
+                const job = jobs.get(r.id);
+                const status = jobStatus(r.status, job);
+                const visit = visitOf(job);
+                return (
                 <tr key={r.id} className="align-top">
                   <td className="max-w-sm">
-                    <div className="font-medium">{r.title}</div>
+                    <Link href={`/manager/maintenance/${r.id}`} className="font-medium hover:text-brand">
+                      {r.title}
+                    </Link>
                     <div className="mt-1 line-clamp-2 text-muted">{r.description}</div>
                     <div className="mt-1 text-xs text-muted">
                       {r.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })}
@@ -56,6 +67,11 @@ export default async function ManagerMaintenance() {
                   <td>{r.tenant.user.name}</td>
                   <td className="text-muted">
                     {r.unit.property.name}, {r.unit.unitNumber}
+                  </td>
+                  <td>
+                    {status === "OPEN" || (status === "COMPLETED" && !job) ? <span className="text-muted">—</span> : job?.contractor?.name ?? "In-house"}
+                    {visit && <div className="mt-1 text-xs text-muted">{formatVisit(visit)}</div>}
+                    {status === "SCHEDULED" && job?.contractor && <div className="text-xs text-muted">{job.confirmedAt ? "Confirmed" : "Not confirmed yet"}</div>}
                   </td>
                   <td>
                     {r.photoUrl ? (
@@ -72,10 +88,14 @@ export default async function ManagerMaintenance() {
                     )}
                   </td>
                   <td>
-                    <StatusSelect id={r.id} current={r.status} />
+                    <div className="flex flex-col items-start gap-1.5">
+                      <StatusBadge status={status} />
+                      {status === "COMPLETED" && job?.doneAt && job.cost === null && <Badge tone="warning">Cost needed</Badge>}
+                    </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

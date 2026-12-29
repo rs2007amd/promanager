@@ -27,7 +27,7 @@ export function NavLinks({ links }: { links: NavLink[] }) {
             key={link.href}
             href={link.href}
             aria-current={active ? "page" : undefined}
-            className={`rounded-lg px-3 py-1.5 font-medium whitespace-nowrap transition ${
+            className={`rounded-lg px-2 py-1.5 font-medium whitespace-nowrap transition ${
               active
                 ? "bg-brand-soft text-brand"
                 : "text-muted hover:bg-surface-muted hover:text-foreground"
@@ -50,7 +50,7 @@ export function MobileMenu({ links }: { links: NavLink[] }) {
   const close = () => setOpenOn(null);
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button
         type="button"
         onClick={() => setOpenOn(open ? null : pathname)}

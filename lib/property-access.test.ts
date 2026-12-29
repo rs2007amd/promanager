@@ -17,7 +17,7 @@ import {
 } from "@/app/manager/properties/actions";
 import { createTenant, deleteTenant, resetTenantPassword, updateTenant } from "@/app/manager/tenants/actions";
 import { createRentCheckout } from "@/app/tenant/actions";
-import { updateRequestStatus } from "@/app/tenant/maintenance/actions";
+import { completeRequest } from "@/app/manager/maintenance/actions";
 import { getDashboardStats } from "./dashboard";
 import { prisma } from "./prisma";
 import { getManagerFilters, getManagerProperties, getPropertyCreator, getPropertyManagers, setManagerProperties } from "./property-access";
@@ -204,13 +204,13 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
     expect(await updateTenant(tenant.id, {}, form({ name: "Bad", email: `x@${tag}.test`, phone: "" }))).toMatchObject(notFound);
     expect(await resetTenantPassword(tenant.id, {})).toMatchObject(notFound);
     expect(await deleteTenant(tenant.id, {})).toMatchObject(notFound);
-    await expect(updateRequestStatus(request.id, "RESOLVED")).rejects.toThrow();
+    expect(await completeRequest(request.id, {}, form({}))).toMatchObject(notFound);
     await expect(createRentCheckout(lease.payments[0].id)).rejects.toThrow("Forbidden");
     expect(await snapshot()).toEqual(before);
 
     // The same calls work for a manager who has the property
     as(other);
-    await updateRequestStatus(request.id, "RESOLVED");
+    expect(await completeRequest(request.id, {}, form({}))).toMatchObject({ ok: true });
     expect(await markPaymentPaid(lease.payments[0].id, {}, form({ method: "cash" }))).toEqual({ ok: true });
     expect(await endLease(lease.id, {})).toMatchObject({ ok: true });
   });

@@ -63,6 +63,8 @@ model Company {
   events         CompanyEvent[]
   invitations    Invitation[]
   plan           CompanyPlan?
+  contractors    Contractor[]
+  workEvents     WorkEvent[]
 
   @@index([ownerId])
 }
@@ -480,8 +482,120 @@ model MaintenanceRequest {
   status      RequestStatus @default(OPEN)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
+  job         Job?
+  jobPhotos   JobPhoto[]
+  workEvents  WorkEvent[]
 
   @@index([status])
+}
+
+enum Trade {
+  PLUMBER
+  ELECTRICIAN
+  HVAC
+  HANDYMAN
+  APPLIANCE_REPAIR
+  LOCKSMITH
+  PEST_CONTROL
+  GENERAL_MAINTENANCE
+  OTHER
+}
+
+// Someone a company hires for repairs. Has no account. One with past jobs is
+// only marked as removed, so those jobs keep the name.
+model Contractor {
+  id                 String      @id @default(cuid())
+  companyId          String
+  company            Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name               String
+  trade              Trade
+  phone              String
+  email              String?
+  notes              String?
+  licenseNumber      String?
+  insuranceExpiresAt DateTime?   @db.Date // the last day it is valid
+  removedAt          DateTime?
+  createdAt          DateTime    @default(now())
+  jobs               Job[]
+  photos             JobPhoto[]
+  events             WorkEvent[]
+
+  @@index([companyId])
+}
+
+// Who handles a maintenance request, and when. The request's own status stays
+// OPEN, IN_PROGRESS or RESOLVED; lib/visits.ts makes Open, Assigned, Scheduled
+// and Completed out of both. IN_PROGRESS without a contractor, or without a row
+// here, is handled by the company's own team. The database refuses a contractor
+// of another company.
+model Job {
+  requestId     String             @id
+  request       MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  contractorId  String?
+  contractor    Contractor?        @relation(fields: [contractorId], references: [id], onDelete: SetNull)
+  // As it was typed: the local date, and minutes after midnight, at the property
+  visitDate     DateTime?          @db.Date
+  visitStart    Int?
+  visitEnd      Int?
+  confirmedAt   DateTime? // the contractor confirmed this visit
+  doneAt        DateTime? // the contractor marked it as done
+  cost          Decimal?           @db.Decimal(10, 2)
+  linkHash      String?            @unique // of the contractor's link; only the newest works
+  linkExpiresAt DateTime?
+
+  @@index([contractorId])
+}
+
+// Added by the contractor. The files are in the private Blob store.
+model JobPhoto {
+  id           String             @id @default(cuid())
+  requestId    String
+  request      MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  contractorId String?
+  contractor   Contractor?        @relation(fields: [contractorId], references: [id], onDelete: SetNull)
+  url          String
+  createdAt    DateTime           @default(now())
+
+  @@index([requestId])
+}
+
+enum WorkAction {
+  CONTRACTOR_ADDED
+  CONTRACTOR_CHANGED
+  CONTRACTOR_REMOVED
+  ASSIGNED
+  UNASSIGNED
+  SCHEDULED
+  VISIT_CANCELLED
+  LINK_SENT
+  CONFIRMED
+  NOTE_ADDED
+  PHOTO_ADDED
+  PHOTO_REMOVED
+  COMPLETED
+  REOPENED
+  COST_SET
+}
+
+// The history of contractors and jobs, for the company's managers. Names are
+// copied in. A contractor's notes are kept here as well.
+model WorkEvent {
+  id           String              @id @default(cuid())
+  action       WorkAction
+  companyId    String
+  company      Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requestId    String?
+  request      MaintenanceRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  contractorId String?
+  contractor   Contractor?         @relation(fields: [contractorId], references: [id], onDelete: SetNull)
+  actorId      String? // the manager; empty when the contractor did it
+  actorName    String
+  detail       String?
+  createdAt    DateTime            @default(now())
+
+  @@index([companyId])
+  @@index([requestId, createdAt])
+  @@index([contractorId, createdAt])
 }
 
 // One row per reminder email sent, so no reminder is ever sent twice

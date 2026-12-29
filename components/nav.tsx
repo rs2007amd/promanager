@@ -24,7 +24,7 @@ export function Nav({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center gap-x-3 px-4 py-3 sm:px-6 lg:gap-x-6">
+      <div className="mx-auto flex max-w-6xl items-center gap-x-3 px-4 py-3 sm:px-6 xl:gap-x-6">
         <MobileMenu links={links} />
 
         <Link href={links[0]?.href ?? "/"} className="flex items-center gap-2.5">
@@ -34,14 +34,14 @@ export function Nav({
           <span className="min-w-0 leading-tight">
             <span className="block font-semibold tracking-tight">{title}</span>
             {company && (
-              <span title={company} className="block max-w-36 truncate text-xs text-muted sm:max-w-48 lg:max-w-40">
+              <span title={company} className="block max-w-36 truncate text-xs text-muted sm:max-w-48 xl:max-w-40">
                 {company}
               </span>
             )}
           </span>
         </Link>
 
-        <div className="hidden lg:block lg:flex-1">
+        <div className="hidden xl:block xl:flex-1">
           <NavLinks links={links} />
         </div>
 
@@ -57,7 +57,7 @@ export function Nav({
               <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
                 {initials(userName)}
               </span>
-              <div className="hidden leading-tight lg:block">
+              <div className="hidden leading-tight xl:block">
                 <div className="text-sm font-medium">{userName}</div>
                 {roleLabel && <div className="text-xs text-muted">{roleLabel}</div>}
               </div>
