@@ -20,10 +20,11 @@ const known: Record<string, { label: string; tone: Tone }> = {
   OVERDUE: { label: "Overdue", tone: "danger" },
   DUE: { label: "Due", tone: "warning" },
   OPEN: { label: "Open", tone: "warning" },
-  IN_PROGRESS: { label: "In progress", tone: "brand" },
+  ASSIGNED: { label: "Assigned", tone: "brand" },
+  SCHEDULED: { label: "Scheduled", tone: "brand" },
   DISABLED: { label: "Disabled", tone: "danger" },
   REMOVED: { label: "Removed", tone: "danger" },
-  RESOLVED: { label: "Resolved", tone: "success" },
+  COMPLETED: { label: "Completed", tone: "success" },
 };
 
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: React.ReactNode }) {

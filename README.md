@@ -145,8 +145,10 @@ Online rent all goes to the site's one Stripe account, so only companies with
 | Internal | No limit, never billed | Only ProHome Management. Set by the migration; the database refuses to change it |
 
 - In a read-only company nothing is deleted and tenants notice no difference. Managers can still see everything, mark
-  rent as paid, end leases, update maintenance requests, remove managers, and archive or delete units. It ends when the
+  rent as paid, end leases, handle maintenance requests and contractors, remove managers, and archive or delete units. It ends when the
   owner subscribes or the company is down to 3 units. `lib/read-only.test.ts` lists what works and what doesn't.
+- What can't be saved is turned off on the page (`components/locked.tsx`): in a read-only company forms and buttons that add
+  or edit, and at 3 units on the Free plan adding and restoring units. The server checks again, and that is what counts.
 - Units with a history can't be deleted, but can be archived: they keep their history and don't count.
 - The daily `send-reminders` job emails owners 7 and 2 days before a trial ends (day 23 and 28), ends trials, and
   corrects anything Stripe missed. A trial that ended also counts at once when someone opens a page.
@@ -184,6 +186,26 @@ drafts. Before opening sign-up:
 3. Set `LEGAL_DRAFT` to `false`. A test fails if a placeholder is left.
 
 They describe what the app does, so a change to plans, data, or outside services may need a change there too.
+
+## Contractors and visits
+
+- Each company has its own contractors, shared by its managers. Someone with past jobs is hidden when removed, not deleted.
+- A request is Open, Assigned (to a contractor or in-house), Scheduled (with a visit) or Completed. The database keeps the
+  older OPEN, IN_PROGRESS and RESOLVED; `lib/visits.ts` works the rest out from the visit. Requests that were in
+  progress before this count as assigned in-house.
+- Visit times are at the property's local time, stored as they were typed.
+- The tenant is emailed when a visit is set, changed or cancelled. The contractor is emailed a link (`/job`) that needs
+  no account. It works until the job is done, at most 14 days after the visit, or 30 days without one. A newer link, another
+  assignment, a new contractor email or a disabled company ends it. Only its hash is stored.
+- A contractor whose visit is cancelled, or whose job goes to someone else, is emailed that the visit is cancelled, with
+  only the address and the time. Someone who keeps the job keeps the link. Without a visit there is no email.
+- The managers who worked on a request are emailed when the contractor confirms the visit or marks the job as done. If
+  none of them can see it any more, the owner is.
+- Contractor photos (5 per request, 5 MB each) are made smaller in the browser, because Vercel takes at most about 4.5 MB per
+  request, and again on the server, which also removes the location. They are in the private Blob store.
+- "Find nearby" is a plain link to Google Maps with the trade and the property's address. It needs no key.
+- Managers see the history of a request and a contractor on their pages. Admins don't.
+- All of this works in a read-only company.
 
 ## Companies
 

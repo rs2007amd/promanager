@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { AlertIcon, ArrowRightIcon, BuildingIcon, DoorOpenIcon, HomeIcon } from "@/components/icons";
+import { LockedLink } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManager, requireManagerFilters } from "@/lib/authz";
 import { getDashboardStats } from "@/lib/dashboard";
+import { isReadOnly } from "@/lib/plans";
 
 export default async function ManagerDashboard() {
   const session = await requireManager();
-  const stats = await getDashboardStats(await requireManagerFilters());
+  const mine = await requireManagerFilters();
+  const [stats, readOnly] = await Promise.all([getDashboardStats(mine), isReadOnly(mine.companyId)]);
   const totalUnits = stats.occupiedUnits + stats.vacantUnits;
   const occupancy = totalUnits ? Math.round((stats.occupiedUnits / totalUnits) * 100) : 0;
   const firstName = session.user.name?.split(" ")[0];
@@ -18,9 +21,9 @@ export default async function ManagerDashboard() {
         title={firstName ? `Good to see you, ${firstName}` : "Dashboard"}
         description="Here's how your portfolio is doing today."
         actions={
-          <Link href="/manager/leases/new" className="btn btn-primary">
+          <LockedLink locked={readOnly} href="/manager/leases/new" className="btn btn-primary">
             New lease
-          </Link>
+          </LockedLink>
         }
       />
 

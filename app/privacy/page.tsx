@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Detail, LegalPage, Section, legalMetadata } from "@/components/legal";
 import { SIGNUP_HOURS } from "@/lib/signup";
+import { DAYS_AFTER_VISIT, DAYS_WITHOUT_VISIT } from "@/lib/visits";
 
 export const metadata = legalMetadata("Privacy Policy");
 
@@ -10,6 +11,7 @@ const services = [
   { name: "Vercel", does: "Runs the website and stores maintenance photos", gets: "Everything sent to or from PropManager passes through it, including IP addresses" },
   { name: "Neon", does: "Hosts the database", gets: "All records in PropManager, except photos and card details" },
   { name: "Cloudflare Turnstile", does: "Tells people from bots on sign-in and sign-up forms", gets: "Technical information about the visitor's browser and connection, including the IP address" },
+  { name: "Google Maps", does: "Shows contractors near a property, only when a manager clicks \"Find nearby\"", gets: "The trade and the property's address, from the manager's browser, which also shows Google its IP address. No tenant's name or request." },
 ];
 
 // Describes what the app does. When that changes, or another service gets
@@ -20,13 +22,13 @@ export default function PrivacyPage() {
       <Section title="1. Who is responsible for what">
         <p>
           PropManager is run by <Detail name="business" /> (&quot;we&quot;, &quot;us&quot;). Property management companies use
-          it to manage their properties and tenants.
+          it to manage their properties, tenants and repairs.
         </p>
         <ul>
           <li>
-            <strong>Tenants&apos; data and rental records:</strong> the property management company is responsible. We process
-            this data on its behalf. If you are a tenant with a question or request about your data, contact your property
-            manager first.
+            <strong>Tenants&apos; and contractors&apos; data, and rental and repair records:</strong> the property management company is responsible. We process
+            this data on its behalf. If you are a tenant or contractor with a question or request about your data,
+            contact the property manager first.
           </li>
           <li>
             <strong>Data about the companies that use PropManager, and their managers&apos; accounts and billing:</strong> we
@@ -40,17 +42,20 @@ export default function PrivacyPage() {
           <li><strong>Accounts:</strong> name, email address, role, company, when the account was last used, and sign-in settings. For tenants, also a phone number if one is given.</li>
           <li><strong>Rental records:</strong> properties and their addresses, units, leases with their dates, rent and security deposit, and rent charges with their status and payment method.</li>
           <li><strong>Maintenance requests:</strong> the title, description and photo a tenant sends, and the status.</li>
+          <li><strong>Contractors:</strong> the name, trade and phone number a manager enters, and if they add them, an email address, license number, the date insurance expires, and notes.</li>
+          <li><strong>Repair work:</strong> who handles a request, the time of the visit, whether the contractor confirmed it, the notes and photos a contractor adds, when the job was done, what it cost, and a history of these steps with the name of whoever did them.</li>
           <li><strong>Billing:</strong> the company&apos;s plan, trial dates, subscription status and Stripe reference numbers. Not card numbers.</li>
           <li><strong>History:</strong> changes to accounts, companies and plans, with the email address of whoever made them.</li>
           <li><strong>Technical data:</strong> IP addresses, which we use to limit repeated sign-in and sign-up attempts. In our database we keep only a scrambled (hashed) form of them.</li>
         </ul>
-        <p>This comes from you, from your property manager, or from using PropManager.</p>
+        <p>This comes from you, from your property manager, or from using PropManager. For contractors, it comes from the property
+          manager who added them, and from what they do on the job page.</p>
       </Section>
 
       <Section title="3. What we use it for">
         <p>
-          We use this data to provide PropManager, send the emails it needs (such as sign-in links, rent reminders and
-          account notices), charge for subscriptions, keep accounts secure, give support, and meet legal obligations. We
+          We use this data to provide PropManager, send the emails it needs (such as sign-in links, rent reminders,
+          account notices, and news about repair visits to tenants, contractors and managers), charge for subscriptions, keep accounts secure, give support, and meet legal obligations. We
           don&apos;t sell personal data or use it for advertising.
         </p>
       </Section>
@@ -65,9 +70,30 @@ export default function PrivacyPage() {
       <Section title="5. Who gets the data">
         <p>
           Within a company, managers see the records of the properties they have access to, and tenants see their own. Our
-          administrator pages show accounts, companies and property names, not leases or payments. The people who run
-          PropManager can reach the database when that is needed to maintain it or give support.
+          administrator pages show accounts, companies and property names, not leases or payments. They don&apos;t show contractors or repair
+          work either. The people who run PropManager can reach the database when that is needed to maintain it or give support.
         </p>
+        <p>When a request is given to a contractor:</p>
+        <ul>
+          <li>
+            <strong>The contractor</strong> gets a link by email, if the property manager has their email address. It opens a
+            page with the request, its photo, the address and unit, the time of the visit, and the tenant&apos;s first name
+            and phone number. It doesn&apos;t show the tenant&apos;s last name or email address, or anything about the lease
+            or rent. Anyone who has the link can open the page, so it shouldn&apos;t be passed on.
+          </li>
+          <li>
+            <strong>The tenant</strong> sees the time of the visit and the contractor&apos;s name, and gets them by email. The
+            contractor&apos;s notes and photos, and the cost, aren&apos;t shown to the tenant.
+          </li>
+          <li>
+            <strong>The company&apos;s managers</strong> share one list of contractors. Repair work is seen by managers who
+            have access to the property.
+          </li>
+          <li>
+            <strong>If a visit is cancelled</strong> or the job goes to someone else, the earlier contractor gets an email
+            with only the company&apos;s name, the address and the time.
+          </li>
+        </ul>
         <p>We use these services, which get the data they need for their part:</p>
         <div className="table-wrap">
           <table className="table">
@@ -100,6 +126,15 @@ export default function PrivacyPage() {
             to the company, on the Free plan or in read-only mode, until the company asks us to delete it.
           </li>
           <li>Accounts that are turned off are kept with their records.</li>
+          <li>
+            A contractor who is removed no longer appears in the company&apos;s list, but their details stay in the database,
+            and their name stays with the jobs they did.
+          </li>
+          <li>
+            A contractor&apos;s link works until the job is done, and at most {DAYS_AFTER_VISIT} days after the visit, or{" "}
+            {DAYS_WITHOUT_VISIT} days if no visit is planned. It ends earlier when a newer link is sent or the job goes to
+            someone else.
+          </li>
           <li>Sign-up links expire after {SIGNUP_HOURS} hours. Unused sign-ups and expired sign-in counters are cleared by a daily job.</li>
           <li>The history of account changes keeps the email addresses in it, also after an account is deleted.</li>
           <li>Stripe and our other services keep their own records for as long as their policies and the law require.</li>
@@ -114,7 +149,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Deleting single records:</strong> managers can delete tenants, units and properties that have no lease
-            or maintenance history. Units with a history can be archived instead.
+            or maintenance history. Units with a history can be archived instead. Managers can also delete
+            photos added by contractors, and remove contractors from the list.
           </li>
           <li>
             <strong>Deleting everything:</strong> the owner can ask us to delete the company and its data by emailing{" "}
@@ -122,7 +158,8 @@ export default function PrivacyPage() {
             cancelled as well.
           </li>
           <li>
-            <strong>Tenants:</strong> ask your property manager. If you ask us, we will pass your request on to them.
+            <strong>Tenants and contractors:</strong> ask the property manager. We can delete a removed contractor&apos;s details
+            when the company asks us to. If you ask us, we will pass your request on to them.
           </li>
         </ul>
         <p>
@@ -137,7 +174,9 @@ export default function PrivacyPage() {
           <li>Managers must use two-step login. Tenants can turn it on.</li>
           <li>Passwords are stored only as hashes, which can&apos;t be turned back into the password.</li>
           <li>With a passkey, your fingerprint, face or PIN never leaves your device.</li>
-          <li>New maintenance photos are stored privately, and shown only after checking who asks.</li>
+          <li>New maintenance photos are stored privately, and shown only after checking who asks. For a contractor, that check is their link.</li>
+          <li>Location data is removed from photos that contractors add. Photos from tenants are kept as they were sent, which can include where they were taken.</li>
+          <li>Contractors&apos; links contain a long random code. We store only a hash of it.</li>
         </ul>
         <p>
           No system is completely secure. If we learn of a breach that affects a company&apos;s data, we will email the

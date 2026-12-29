@@ -1,4 +1,5 @@
-import { get, put } from "@vercel/blob";
+import { del, get, put } from "@vercel/blob";
+import sharp from "sharp";
 
 // Maintenance photos live in a private Vercel Blob store, separate from the
 // older public one, and are only served by /api/photos after checking who asks.
@@ -26,6 +27,31 @@ export async function savePhoto(body: Blob | Buffer, contentType: string, movedF
   // Random filename, so the original name is never trusted or exposed
   const name = movedFrom ?? `maintenance/${crypto.randomUUID()}.${contentType.split("/")[1]}`;
   return (await put(name, body, { ...store, access: "private", contentType, allowOverwrite: !!movedFrom })).url;
+}
+
+export async function deletePhoto(url: string): Promise<void> {
+  const store = privateStore();
+  if (store) await del(url, store);
+}
+
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+// Makes a photo small, turns it upright, and leaves out what the camera hid in
+// it, such as where it was taken. Null if it isn't a photo, whatever it claims.
+export async function compressPhoto(file: Blob): Promise<Buffer | null> {
+  try {
+    const image = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 60_000_000 });
+    const { format } = await image.metadata();
+    if (!["jpeg", "png", "webp"].includes(format ?? "")) return null;
+    return await image
+      .rotate()
+      .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 78 })
+      .toBuffer();
+  } catch {
+    return null;
+  }
 }
 
 export function isPrivatePhoto(url: string): boolean {

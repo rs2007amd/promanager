@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { PlusIcon, UsersIcon } from "@/components/icons";
+import { LockedLink } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
+import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 
 export default async function TenantsPage() {
   const mine = await requireManagerFilters();
+  const readOnly = await isReadOnly(mine.companyId);
 
   const tenants = await prisma.tenant.findMany({
     where: mine.tenant,
@@ -26,9 +29,9 @@ export default async function TenantsPage() {
         title="Tenants"
         description={`${tenants.length} ${tenants.length === 1 ? "tenant" : "tenants"}`}
         actions={
-          <Link href="/manager/tenants/new" className="btn btn-primary">
+          <LockedLink locked={readOnly} href="/manager/tenants/new" className="btn btn-primary">
             <PlusIcon /> Add tenant
-          </Link>
+          </LockedLink>
         }
       />
 

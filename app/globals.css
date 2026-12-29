@@ -118,6 +118,7 @@ body {
   .input {
     @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-foreground shadow-xs transition
       placeholder:text-muted/70
+      disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted
       focus:border-brand focus:ring-4 focus:ring-(--ring) focus:outline-none
       aria-invalid:border-danger;
   }

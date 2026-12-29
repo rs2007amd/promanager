@@ -17,15 +17,22 @@ export default function TermsPage() {
         </p>
         <p>
           The company is responsible for how its managers use PropManager. Tenants use it because their property manager
-          gave them an account. For them, the sections on accounts and acceptable use apply.
+          gave them an account. For them, the sections on accounts and acceptable use apply. Contractors use it through a link
+          to a job, without an account. For them, the section on acceptable use applies.
         </p>
       </Section>
 
       <Section title="2. What PropManager is, and isn't">
         <p>
-          PropManager keeps records of properties, units, tenants, leases, rent and maintenance requests, and sends
-          reminder emails. We are not a landlord, property manager, real estate broker, or law firm, and we are not a
+          PropManager keeps records of properties, units, tenants, leases, rent, maintenance requests and contractors, and
+          sends emails such as reminders and news about repair visits. We are not a landlord, property manager, real estate broker, or law firm, and we are not a
           party to any lease. Agreements and disputes about a home are between the company and its tenants.
+        </p>
+        <p>
+          <strong>Contractors.</strong> The company chooses, hires and pays its own contractors. We don&apos;t employ, check
+          or recommend them, and aren&apos;t a party to their agreements or responsible for their work. &quot;Find
+          nearby&quot; opens a search in Google Maps. Those are public listings that we haven&apos;t vetted. The company
+          should check licensing and insurance before hiring. Insurance dates in PropManager are what the company typed in.
         </p>
         <p>
           Paying rent online isn&apos;t available for every company. Without it, the company collects rent outside
@@ -49,11 +56,16 @@ export default function TermsPage() {
         </ul>
       </Section>
 
-      <Section title="4. Tenants' data">
+      <Section title="4. Tenants' and contractors' data">
         <p>
-          The company decides what information about its tenants it puts into PropManager and why, and is responsible for
-          that information. This includes having the right to collect and share it, telling tenants what the law requires,
-          keeping it correct, and answering tenants&apos; requests about it.
+          The company decides what information about its tenants and contractors it puts into PropManager and why, and is responsible for
+          that information. This includes having the right to collect and share it, telling them what the law requires, keeping it
+          correct, and answering their requests about it.
+        </p>
+        <p>
+          When a manager gives a job to a contractor who has an email address in PropManager, the contractor gets a link that
+          shows the request with its photo, the address, and the tenant&apos;s first name and phone number. The company
+          should only send it to people who may have that information.
         </p>
         <p>
           We process it on the company&apos;s behalf, to provide, secure and support PropManager, as described in the{" "}
@@ -117,10 +129,18 @@ export default function TermsPage() {
         </p>
         <ul>
           <li>
-            Managers can still see everything, mark rent as paid, end leases, update the status of maintenance requests,
-            remove managers, and archive or delete units. They can&apos;t add or edit other records.
+            Managers can still see everything, mark rent as paid, end leases, reset a tenant&apos;s password, remove managers,
+            and archive or delete units. Repairs keep working in full: managers can handle maintenance requests, plan visits,
+            and add, change and remove contractors.
           </li>
-          <li>Tenants can still use their accounts as before, including paying online where that is available.</li>
+          <li>
+            They can&apos;t add or edit properties, units, tenants or leases, restore archived units, share properties with
+            other managers, or invite managers.
+          </li>
+          <li>
+            Tenants can still use their accounts as before, including paying online where that is available. Contractors&apos;
+            links keep working too.
+          </li>
           <li>It ends when the owner subscribes, or when the company is down to {FREE_UNITS} units.</li>
         </ul>
       </Section>
@@ -156,7 +176,8 @@ export default function TermsPage() {
           We work to keep PropManager running and correct, but provide it &quot;as is&quot; and &quot;as available&quot;. To
           the extent the law allows, we make no warranties, express or implied, including that it will be uninterrupted or
           free of errors, or fit for a particular purpose. Reminders and automatic charges are a help. The company remains
-          responsible for checking its records and meeting its deadlines.
+          responsible for checking its records and meeting its deadlines, and shouldn&apos;t rely on an email alone
+          for an urgent repair.
         </p>
       </Section>
 

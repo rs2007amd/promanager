@@ -4,7 +4,9 @@ import { ImageIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { getTenantCompany } from "@/lib/company-status";
+import { getJobs } from "@/lib/jobs";
 import { prisma } from "@/lib/prisma";
+import { formatVisit, jobStatus, visitOf } from "@/lib/visits";
 import { RequestForm } from "./request-form";
 
 export default async function TenantMaintenance() {
@@ -16,6 +18,7 @@ export default async function TenantMaintenance() {
     where: { tenant: { userId: session.user.id } },
     orderBy: { createdAt: "desc" },
   });
+  const jobs = await getJobs(requests.map((r) => r.id));
 
   return (
     <main className="page-narrow">
@@ -34,7 +37,11 @@ export default async function TenantMaintenance() {
           <div className="empty py-10">No requests yet.</div>
         ) : (
           <ul className="space-y-3">
-            {requests.map((r) => (
+            {requests.map((r) => {
+              const job = jobs.get(r.id);
+              const status = jobStatus(r.status, job);
+              const visit = visitOf(job);
+              return (
               <li key={r.id} className="card space-y-2 p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -43,9 +50,16 @@ export default async function TenantMaintenance() {
                       {r.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })}
                     </p>
                   </div>
-                  <StatusBadge status={r.status} />
+                  <StatusBadge status={status} />
                 </div>
                 <p className="text-sm text-muted">{r.description}</p>
+                {status === "SCHEDULED" && visit && (
+                  <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm">
+                    <span className="font-medium">Visit: {formatVisit(visit)}</span>
+                    <br />
+                    {job?.contractor?.name ?? company?.name}
+                  </p>
+                )}
                 {r.photoUrl && (
                   <a
                     href={`/api/photos/${r.id}`}
@@ -57,7 +71,8 @@ export default async function TenantMaintenance() {
                   </a>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>
