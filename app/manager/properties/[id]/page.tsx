@@ -54,7 +54,7 @@ export default async function PropertyPage({
           {units.length === 0 ? (
             <div className="empty py-10">No units yet.{!readOnly && !unitsFull && " Add one below."}</div>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap table-cards">
               <table className="table">
                 <thead>
                   <tr>
@@ -71,11 +71,14 @@ export default async function PropertyPage({
                 <tbody>
                   {units.map((u) => (
                     <tr key={u.id}>
-                      <td className="font-medium">{u.unitNumber}</td>
-                      <td>{u.bedrooms}</td>
-                      <td>{Number(u.bathrooms)}</td>
-                      <td className="tabular-nums">${Number(u.monthlyRent).toLocaleString()}</td>
-                      <td>
+                      <td className="font-medium">
+                        <span className="md:hidden">Unit </span>
+                        {u.unitNumber}
+                      </td>
+                      <td data-label="Beds">{u.bedrooms}</td>
+                      <td data-label="Baths">{Number(u.bathrooms)}</td>
+                      <td data-label="Rent" className="tabular-nums">${Number(u.monthlyRent).toLocaleString()}</td>
+                      <td data-label="Status">
                         <StatusBadge status={u.status} />
                       </td>
                       <td className="text-right">

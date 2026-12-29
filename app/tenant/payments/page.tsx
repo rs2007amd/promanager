@@ -39,7 +39,7 @@ export default async function TenantPayments() {
           <p>Charges appear here once your lease starts.</p>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table className="table">
             <thead>
               <tr>
@@ -65,9 +65,9 @@ export default async function TenantPayments() {
                         timeZone: "UTC",
                       })}
                     </td>
-                    <td className="tabular-nums">${Number(p.amount).toLocaleString()}</td>
-                    <td className="text-muted">{p.dueDate.toLocaleDateString("en-US", { timeZone: "UTC" })}</td>
-                    <td>
+                    <td data-label="Amount" className="tabular-nums">${Number(p.amount).toLocaleString()}</td>
+                    <td data-label="Due" className="text-muted">{p.dueDate.toLocaleDateString("en-US", { timeZone: "UTC" })}</td>
+                    <td data-label="Status">
                       <StatusBadge status={status} />
                     </td>
                     <td className="text-right">
