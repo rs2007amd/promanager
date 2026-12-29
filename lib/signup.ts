@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { sendEmail } from "./email";
 import { Prisma } from "./generated/prisma/client";
+import { LEGAL_UPDATED } from "./legal";
 import { LOGIN_LINK_TTL_MINUTES, generateLoginToken, hashLoginToken, isLoginLinkEnabled, isWellFormedLoginToken } from "./login-link";
 import { buildAlreadySignedUpEmail, buildSignupEmail, buildSignupUrl } from "./plan-email";
 import { recordPlan, startTrial } from "./plans";
@@ -87,7 +88,8 @@ export async function createTrialCompany(input: { token: unknown; name: string; 
       const passwordChange = { create: { changedAt: chosenAt, keptSignIn: new Date(-1) } };
       const { id: userId } = await tx.user.create({ data: { name, email, passwordHash, role: "MANAGER", companyId, passwordChange } });
       await tx.company.update({ where: { id: companyId }, data: { ownerId: userId } });
-      await recordPlan(tx, companyId, "CREATED", email, "Signed up for a free trial");
+      // The link only comes from the form where they have to agree
+      await recordPlan(tx, companyId, "CREATED", email, `Signed up for a free trial, agreed to the Terms and Privacy Policy of ${LEGAL_UPDATED}`);
       await startTrial(tx, companyId, email);
       await tx.loginToken.create({
         data: { userId, tokenHash: login.tokenHash, expiresAt: new Date(Date.now() + LOGIN_LINK_TTL_MINUTES * 60_000) },

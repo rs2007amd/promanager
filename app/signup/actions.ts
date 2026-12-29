@@ -19,10 +19,20 @@ const FIX = "Please fix the highlighted fields.";
 
 // The reply is the same whether or not the address has an account
 export async function requestSignup(_prev: FormState, formData: FormData): Promise<FormState> {
-  const values = { email: String(formData.get("email") ?? "") };
+  const agreed = formData.get("agree") === "on";
+  const values = { email: String(formData.get("email") ?? ""), agree: agreed ? "on" : "" };
   if (!signupOpen()) return { error: CLOSED, values };
   const parsed = managerSchema.shape.email.safeParse(values.email);
-  if (!parsed.success) return { error: FIX, fieldErrors: { email: ["Enter a valid email address"] }, values };
+  if (!parsed.success || !agreed) {
+    return {
+      error: FIX,
+      fieldErrors: {
+        ...(!parsed.success && { email: ["Enter a valid email address"] }),
+        ...(!agreed && { agree: ["You need to agree before you can start a trial"] }),
+      },
+      values,
+    };
+  }
   const email = parsed.data;
 
   const tooMany = { error: "Too many tries. Use the newest email, or try again in an hour.", values };
