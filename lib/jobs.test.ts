@@ -262,7 +262,7 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
 
     it("ends when the job goes to someone else, is reopened, or the company is disabled", async () => {
       const { request, token } = await schedule(a);
-      expect(await assignRequest(request.id, {}, form({ who: "team", ...visit() }))).toMatchObject({ message: expect.stringContaining(`${a.contractor.name} isn't told`) });
+      expect(await assignRequest(request.id, {}, form({ who: "team", ...visit() }))).toMatchObject({ message: expect.stringContaining(`We emailed ${a.contractor.name} that the visit is cancelled`) });
       await expectDead(token, request.id);
 
       const next = await schedule(a);
@@ -349,7 +349,8 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
       expect((await stateOf(id)).job!.confirmedAt).toBeNull();
 
       const inHouse = await save({ who: "team", ...visit(3, "13:00", "14:00") });
-      expect([inHouse.tenant.length, inHouse.contractor.length]).toEqual([1, 0]);
+      expect([inHouse.tenant.length, inHouse.contractor.length]).toEqual([1, 1]);
+      expect(inHouse.contractor[0].subject).toContain("Visit cancelled");
       expect(inHouse.tenant[0].text).toContain(`Who: CoA ${tag}`);
 
       const cancelled = await save({ who: "team" });
@@ -362,6 +363,59 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
       expect(await save({ who, ...visit(-9) })).toMatchObject({ total: 0, result: { fieldErrors: { date: expect.anything() } } });
       await completeRequest(id, {}, form({}));
       expect(await save({ who, ...visit() })).toMatchObject({ total: 0, result: { error: expect.stringContaining("Reopen") } });
+    });
+
+    it("tell a contractor that their visit is off, with only the address and the time", async () => {
+      const { id: otherId, email: otherEmail } = await prisma.contractor.create({ data: { companyId: a.company.id, name: "Second Fixer", trade: "PLUMBER", phone: "555-0177", email: `second@${tag}.test` } });
+      const notice = (to = a.contractor.email!) => mailTo(to).filter((m) => m.subject.startsWith("Visit cancelled"));
+      const onlyWhatItMay = (m: { subject: string; text: string; html: string }) => {
+        expect(m.text).toMatch(/9:00 AM to 11:00 AM[^]*A Main St, Town, AL 36104/);
+        for (const part of [m.subject, m.text, m.html]) expect(part).not.toMatch(/TenA|Lastname|555-|LeakA|WaterA|Unit 7|token=|Second Fixer|@/);
+      };
+
+      // To another contractor, also when the time changes at once
+      const moved = await schedule(a);
+      expect((await assignRequest(moved.request.id, {}, form({ who: otherId, ...visit(5, "15:00", "16:00") }))).message).toContain(`We emailed ${a.contractor.name} that the visit is cancelled`);
+      expect(sendEmail).toHaveBeenCalledTimes(3);
+      expect(notice()).toHaveLength(1);
+      onlyWhatItMay(notice()[0]);
+      expect(notice()[0].text).not.toMatch(/3:00 PM|still yours/);
+      expect(mailTo(otherEmail!)[0].subject).toContain("Job from");
+      await expectDead(moved.token, moved.request.id);
+
+      // To nobody
+      const dropped = await schedule(a);
+      await assignRequest(dropped.request.id, {}, form({ who: "none" }));
+      expect(notice()).toHaveLength(1);
+      onlyWhatItMay(notice()[0]);
+      await expectDead(dropped.token, dropped.request.id);
+
+      // Only the visit is cancelled: one email, and the link they have goes on working
+      const kept = await schedule(a);
+      await assignRequest(kept.request.id, {}, form({ who: a.contractor.id }));
+      expect(mailTo(a.contractor.email!)).toHaveLength(1);
+      onlyWhatItMay(notice()[0]);
+      expect(notice()[0].text).toContain("still yours");
+      expect(await jobPage(kept.token)).toContain("No time is set yet");
+      // An expired link doesn't come back to life
+      await assignRequest(kept.request.id, {}, form({ who: a.contractor.id, ...visit() }));
+      const latest = tokenIn(mailTo(a.contractor.email!).at(-1).text);
+      await prisma.job.update({ where: { requestId: kept.request.id }, data: { linkExpiresAt: new Date(Date.now() - 1000) } });
+      await assignRequest(kept.request.id, {}, form({ who: a.contractor.id }));
+      await expectDead(latest, kept.request.id);
+
+      // Nothing to cancel, or it is long over
+      sendEmail.mockClear();
+      expect((await assignRequest(kept.request.id, {}, form({ who: "team" }))).message).toContain("please let them know");
+      const past = await schedule(a);
+      await prisma.job.update({ where: { requestId: past.request.id }, data: { visitDate: new Date(Date.now() - 5 * 86_400_000) } });
+      expect((await assignRequest(past.request.id, {}, form({ who: otherId }))).message).toContain("please let them know");
+      expect(notice()).toHaveLength(0);
+
+      const failing = await schedule(a);
+      sendEmail.mockRejectedValue(new Error("down"));
+      expect((await assignRequest(failing.request.id, {}, form({ who: "none" }))).message).toContain(`couldn't email ${a.contractor.name} that the visit is cancelled`);
+      expect((await stateOf(failing.request.id)).status).toBe("OPEN");
     });
 
     it("say so when they couldn't be sent, and keep what was saved", async () => {

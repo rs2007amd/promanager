@@ -184,6 +184,8 @@ made in test mode then no longer count, so those companies are treated as not su
 - The tenant is emailed when a visit is set, changed or cancelled. The contractor is emailed a link (`/job`) that needs
   no account. It works until the job is done, at most 14 days after the visit, or 30 days without one. A newer link, another
   assignment, a new contractor email or a disabled company ends it. Only its hash is stored.
+- A contractor whose visit is cancelled, or whose job goes to someone else, is emailed that the visit is cancelled, with
+  only the address and the time. Someone who keeps the job keeps the link. Without a visit there is no email.
 - The managers who worked on a request are emailed when the contractor confirms the visit or marks the job as done. If
   none of them can see it any more, the owner is.
 - Contractor photos (5 per request, 5 MB each) are made smaller in the browser, because Vercel takes at most about 4.5 MB per

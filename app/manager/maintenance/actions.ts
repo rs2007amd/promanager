@@ -41,7 +41,7 @@ export async function assignRequest(id: string, _prev: FormState, formData: Form
   refresh(id);
   if (!result.changed) return { ok: true, message: "Nothing changed, so nobody was emailed." };
 
-  const { tenant, contractor, dropped } = result;
+  const { tenant, contractor, off } = result;
   const told = [
     "Saved.",
     tenant === true && "We emailed the tenant about the visit.",
@@ -49,7 +49,9 @@ export async function assignRequest(id: string, _prev: FormState, formData: Form
     contractor?.sent === true && `We emailed ${contractor.name} a link to the job.`,
     contractor?.sent === false && `We couldn't email ${contractor.name}. Try Send link again.`,
     contractor?.sent === "no_email" && `${contractor.name} has no email address, so please call them.`,
-    dropped && `${dropped} isn't told that the job is no longer theirs, so please let them know.`,
+    off?.sent === true && `We emailed ${off.name} that the visit is cancelled.`,
+    off?.sent === false && `We couldn't email ${off.name} that the visit is cancelled, so please tell them.`,
+    off?.sent === "not_sent" && `We didn't email ${off.name} about this, so please let them know.`,
   ];
   return { ok: true, message: told.filter(Boolean).join(" ") };
 }

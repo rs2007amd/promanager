@@ -1,13 +1,13 @@
 import type { Prisma } from "./generated/prisma/client";
 import type { WorkAction } from "./generated/prisma/enums";
 import { sendEmail } from "./email";
-import { buildContractorNews, buildJobEmail, buildVisitEmail, jobUrl, type VisitNews } from "./job-email";
+import { buildContractorNews, buildJobEmail, buildVisitEmail, buildVisitOffEmail, jobUrl, type VisitNews } from "./job-email";
 import { generateLoginToken, hashLoginToken, isWellFormedLoginToken } from "./login-link";
 import { deletePhoto } from "./photos";
 import { prisma } from "./prisma";
 import { tablesMissing, type ManagerFilters } from "./property-access";
 import type { Limit } from "./rate-limit";
-import { formatVisit, linkExpiry, sameVisit, visitOf, type Visit } from "./visits";
+import { formatVisit, linkExpiry, sameVisit, visitOf, visitPassed, type Visit } from "./visits";
 
 // Who handles a maintenance request and when, and the contractor's link to it.
 // Every change locks the request first, so two at once take turns.
@@ -64,7 +64,9 @@ export async function getJobs(requestIds: string[]) {
 
 export type AssignResult =
   | { ok: false; reason: "not_found" | "no_contractor" | "completed" }
-  | { ok: true; changed: boolean; tenant?: boolean; contractor?: { name: string; sent: boolean | "no_email" }; dropped?: string };
+  | { ok: true; changed: boolean; tenant?: boolean; contractor?: { name: string; sent: boolean | "no_email" }; off?: { name: string; sent: boolean | "not_sent" } };
+// `off` is a contractor whose visit or job was taken away. "not_sent" if there was
+// no visit to cancel, it is over, or they have no email address.
 
 // `who` is "none", "team" or a contractor's id. Emails whoever is concerned,
 // and only when something changed.
@@ -90,7 +92,10 @@ export async function assignJob(mine: ManagerFilters, actor: Actor, requestId: s
       if (!contractor) return { reason: "no_contractor" as const };
     }
 
-    const link = contractor?.email ? generateLoginToken("job") : null;
+    // Told that the visit is off, a contractor who keeps the job keeps the link too
+    const keepsLink = !whoChanged && !newVisit;
+    const link = contractor?.email && !keepsLink ? generateLoginToken("job") : null;
+    const linkWorks = !!before?.linkExpiresAt && before.linkExpiresAt > now;
     const data = {
       contractorId: contractor?.id ?? null,
       visitDate: newVisit?.date ?? null,
@@ -98,8 +103,7 @@ export async function assignJob(mine: ManagerFilters, actor: Actor, requestId: s
       visitEnd: newVisit?.end ?? null,
       confirmedAt: null,
       doneAt: null,
-      linkHash: link?.tokenHash ?? null,
-      linkExpiresAt: link ? linkExpiry(newVisit, now) : null,
+      ...(keepsLink ? linkWorks && { linkExpiresAt: linkExpiry(null, now) } : { linkHash: link?.tokenHash ?? null, linkExpiresAt: link ? linkExpiry(newVisit, now) : null }),
     };
     await tx.job.upsert({ where: { requestId }, create: { requestId, ...data }, update: data });
     await tx.maintenanceRequest.update({ where: { id: requestId }, data: { status: who === "none" ? "OPEN" : "IN_PROGRESS" } });
@@ -110,22 +114,33 @@ export async function assignJob(mine: ManagerFilters, actor: Actor, requestId: s
       else await recordWork(tx, "ASSIGNED", { ...event, detail: contractor?.name ?? "Handled in-house" });
     }
     if (visitChanged) await recordWork(tx, newVisit ? "SCHEDULED" : "VISIT_CANCELLED", { ...event, detail: formatVisit((newVisit ?? oldVisit)!) });
-    return { changed: true as const, request, contractor, token: link?.token, oldVisit, newVisit, sameContractor: !whoChanged, dropped: whoChanged ? before?.contractor?.name : undefined };
+    return { changed: true as const, request, contractor, token: link?.token, oldVisit, newVisit, sameContractor: !whoChanged, off: whoChanged || !newVisit ? before?.contractor : null };
   });
   if (saved.reason) return { ok: false, reason: saved.reason };
   if (!saved.changed) return { ok: true, changed: false };
 
-  const { request, contractor, token, oldVisit, newVisit, sameContractor, dropped } = saved;
+  const { request, contractor, token, oldVisit, newVisit, sameContractor, off } = saved;
   const { company } = request.unit.property;
   const common = { company: company.name, title: request.title };
   const news: VisitNews = !newVisit ? "cancelled" : oldVisit ? "changed" : "scheduled";
-  const [tenant, sent] = await Promise.all([
+  const offVisit = oldVisit && !visitPassed(oldVisit, now) ? oldVisit : null;
+  const visitOff = sameContractor && !newVisit;
+  const [tenant, sent, offSent] = await Promise.all([
     newVisit || oldVisit
       ? trySend({ to: request.tenant.user.email, ...buildVisitEmail({ ...common, news, visit: (newVisit ?? oldVisit)!, who: contractor?.name, home: homeOf(request) }) })
       : undefined,
-    contractor && (token ? trySend({ to: contractor.email!, ...buildJobEmail({ ...common, visit: newVisit, url: jobUrl(token), updated: sameContractor }) }) : ("no_email" as const)),
+    !contractor || visitOff ? null : (token ? trySend({ to: contractor.email!, ...buildJobEmail({ ...common, visit: newVisit, url: jobUrl(token), updated: sameContractor }) }) : ("no_email" as const)),
+    !off ? null : (off.email && offVisit
+      ? trySend({ to: off.email, ...buildVisitOffEmail({ company: company.name, address: addressOf(request.unit.property), visit: offVisit, stillAssigned: visitOff }) })
+      : ("not_sent" as const)),
   ]);
-  return { ok: true, changed: true, tenant, dropped, ...(contractor && { contractor: { name: contractor.name, sent: sent! } }) };
+  return {
+    ok: true,
+    changed: true,
+    tenant,
+    ...(contractor && sent !== null && { contractor: { name: contractor.name, sent } }),
+    ...(off && offSent !== null && { off: { name: off.name, sent: offSent } }),
+  };
 }
 
 export type ResendResult = "sent" | "failed" | "not_found" | "no_email";

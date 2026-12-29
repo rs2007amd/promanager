@@ -40,6 +40,18 @@ export function buildJobEmail(input: Common & { visit: Visit | null; url: string
   );
 }
 
+// To a contractor whose visit is off. Only the address and the time: they may
+// no longer have anything to do with the job, so nothing about it or the tenant.
+export function buildVisitOffEmail(input: { company: string; address: string; visit: Visit; stillAssigned: boolean }) {
+  const { company, address, visit, stillAssigned } = input;
+  return build(
+    `Visit cancelled: ${formatVisit(visit)}`,
+    [`${company} cancelled this visit. Please don't go.`, `When: ${formatVisit(visit)}`, `Address: ${address}`, ...(stillAssigned ? [`The job is still yours. ${company} will be in touch about a new time.`] : [])],
+    undefined,
+    `Questions? Contact ${company}.`
+  );
+}
+
 // To the managers
 export function buildContractorNews(input: { news: "confirmed" | "done"; contractor: string; title: string; home: string; visit: Visit | null; requestId: string }) {
   const { news, contractor, title, home, visit, requestId } = input;

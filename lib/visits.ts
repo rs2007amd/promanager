@@ -46,6 +46,9 @@ export function linkExpiry(visit: Visit | null, now = new Date()): Date {
   return new Date(visit ? visit.date.getTime() + (DAYS_AFTER_VISIT + 2) * DAY_MS : now.getTime() + DAYS_WITHOUT_VISIT * DAY_MS);
 }
 
+// Two days, because the day may not be over yet at the property
+export const visitPassed = (visit: Visit, now = new Date()) => now.getTime() - visit.date.getTime() >= 2 * DAY_MS;
+
 type VisitInput = { visit: Visit | null; error?: undefined } | { error: { field: "date" | "start"; text: string } };
 
 // All three or none. Yesterday is accepted, because it can still be yesterday
