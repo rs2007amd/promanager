@@ -362,6 +362,11 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     expect(await show(CompanyTeamPage({ params: Promise.resolve({ id: b.company.id }) }))).toContain(email);
     expect(await removeTeamManager(b.company.id, id, {})).toEqual({ ok: true });
     expect(await actions(email)).toEqual([["INVITED", admin.email], ["JOINED", admin.email], ["REMOVED", admin.email]]);
+    // The page shows the last 100 changes, and other tests make some at the same time
+    const cancelled = newEmail();
+    expect(await invite(b, cancelled)).toMatchObject({ ok: true });
+    const { id: invitationId } = await prisma.invitation.findFirstOrThrow({ where: { email: cancelled } });
+    expect(await cancelInvite(b.company.id, invitationId, {})).toEqual({ ok: true });
     const html = await show(HistoryPage());
     for (const text of ["cancelled the invitation of", "invited, and now joined", "removed", email]) expect(html).toContain(text);
   });

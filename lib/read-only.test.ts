@@ -101,7 +101,6 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
   });
   afterAll(async () => {
     const mine = { unit: { property: { company: { name: { endsWith: tag } } } } };
-    await prisma.rateLimit.deleteMany({ where: { key: { startsWith: "invite" } } });
     await prisma.maintenanceRequest.deleteMany({ where: mine });
     await prisma.payment.deleteMany({ where: { lease: mine } });
     await prisma.lease.deleteMany({ where: mine });
