@@ -179,7 +179,7 @@ export async function completeJob(mine: ManagerFilters, actor: Actor, requestId:
     const before = request.job?.cost;
     if (cost !== null && (before == null || Number(before) !== cost)) {
       await tx.job.upsert({ where: { requestId }, create: { requestId, cost }, update: { cost } });
-      await recordWork(tx, "COST_SET", { ...event, detail: money(cost) });
+      await recordWork(tx, "COST_SET", { ...event, detail: before == null ? money(cost) : `${money(Number(before))} to ${money(cost)}` });
     }
     return "ok";
   });

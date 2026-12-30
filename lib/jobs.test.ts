@@ -243,6 +243,12 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
       expect(Number(costed.job!.cost)).toBe(1250.5);
       expect(costed.workEvents.at(-1)).toMatchObject({ action: "COST_SET", detail: "$1,250.50", actorId: a.manager.id });
       expect(await requestPage(request.id)).not.toContain("Cost needed");
+      expect(await requestPage(request.id)).toContain("recorded the cost: $1,250.50");
+
+      // A change says both amounts, and saving the same one again adds nothing
+      for (const cost of ["900", "900.00"]) expect(await completeRequest(request.id, {}, form({ cost }))).toMatchObject({ ok: true });
+      expect((await stateOf(request.id)).workEvents.filter((e) => e.action === "COST_SET")).toHaveLength(2);
+      expect(await requestPage(request.id)).toContain("changed the cost from $1,250.50 to $900.00");
     });
 
     it("stops when it expires, is replaced, or was made up", async () => {
