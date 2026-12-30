@@ -113,7 +113,7 @@ async function main() {
       data: { name: plan.name, email: plan.email, passwordHash, role: "TENANT", companyId },
     });
     const tenant = await prisma.tenant.create({
-      data: { userId: user.id, phone: "334-555-0100" },
+      data: { userId: user.id, phone: "+13345550100" },
     });
 
     const lease = await prisma.lease.create({
@@ -188,8 +188,8 @@ async function main() {
 
   await prisma.contractor.createMany({
     data: [
-      { companyId, name: "Capitol Plumbing", trade: "PLUMBER", phone: "334-555-0111", email: "plumber@example.com", licenseNumber: "PL-1001", insuranceExpiresAt: monthStart(8) },
-      { companyId, name: "Dixie Electric", trade: "ELECTRICIAN", phone: "334-555-0122", insuranceExpiresAt: monthStart(-1) },
+      { companyId, name: "Capitol Plumbing", trade: "PLUMBER", phone: "+13345550111", email: "plumber@example.com", licenseNumber: "PL-1001", insuranceExpiresAt: monthStart(8) },
+      { companyId, name: "Dixie Electric", trade: "ELECTRICIAN", phone: "+13345550122", insuranceExpiresAt: monthStart(-1) },
     ],
   });
 

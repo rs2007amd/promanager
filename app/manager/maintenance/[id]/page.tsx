@@ -5,6 +5,7 @@ import { ActionButton } from "@/components/action-button";
 import { DeleteButton } from "@/components/delete-button";
 import { AlertIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
+import { PhoneNumber } from "@/components/phone-number";
 import { PhotoLink } from "@/components/photo-link";
 import { Badge, StatusBadge } from "@/components/status-badge";
 import { WorkHistory } from "@/components/work-history";
@@ -95,7 +96,7 @@ export default async function RequestPage({ params, searchParams }: Props) {
                 {tenant.user.name}
                 <br />
                 <span className="text-muted">
-                  {tenant.phone ?? "No phone number"} · {tenant.user.email}
+                  {tenant.phone ? <PhoneNumber value={tenant.phone} flag /> : "No phone number"} · {tenant.user.email}
                 </span>
               </Fact>
               <Fact label="Address">{addressOf(unit.property)}</Fact>
@@ -142,7 +143,10 @@ export default async function RequestPage({ params, searchParams }: Props) {
                     </Link>
                     , {trades[contractor.trade]}
                     <br />
-                    <span className="text-muted">{[contractor.phone, contractor.email].filter(Boolean).join(" · ")}</span>
+                    <span className="text-muted">
+                      <PhoneNumber value={contractor.phone} flag={!contractor.removedAt} />
+                      {contractor.email && ` · ${contractor.email}`}
+                    </span>
                   </p>
                 ) : (
                   <p>{completed && !job ? "Not recorded" : "Handled in-house"}</p>

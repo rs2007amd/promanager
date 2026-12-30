@@ -5,6 +5,7 @@ import { prisma } from "./prisma";
 import { tablesMissing } from "./property-access";
 import { tradeOptions, trades } from "./trades";
 import type { Trade } from "./generated/prisma/enums";
+import { requiredPhone } from "./validation/phone";
 
 // Each company's own list of contractors. All its managers share it.
 
@@ -18,7 +19,7 @@ const optional = (max: number) =>
 export const contractorSchema = z.object({
   name: z.string().trim().min(2, "At least 2 characters").max(100, "Too long"),
   trade: z.enum(Object.keys(trades) as [Trade, ...Trade[]], "Choose a trade"),
-  phone: z.string().trim().min(5, "Enter a phone number").max(30, "Too long"),
+  phone: requiredPhone,
   email: z.union([z.literal("").transform(() => null), z.email("Enter a valid email address")]),
   notes: optional(2000),
   licenseNumber: optional(60),

@@ -1,3 +1,5 @@
+import type { InputHTMLAttributes } from "react";
+
 type Option = string | { value: string; label: string };
 
 type Props = {
@@ -12,7 +14,7 @@ type Props = {
   placeholder?: string;
   hint?: string;
   autoComplete?: string;
-};
+} & Pick<InputHTMLAttributes<HTMLInputElement>, "pattern" | "onChange" | "onBlur" | "onInvalid">;
 
 export function FormField({
   label,
@@ -26,6 +28,7 @@ export function FormField({
   placeholder,
   hint,
   autoComplete,
+  ...inputProps
 }: Props) {
   const id = `field-${name}`;
   const invalid = errors && errors.length > 0 ? true : undefined;
@@ -67,6 +70,7 @@ export function FormField({
           required={required}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          {...inputProps}
           aria-invalid={invalid}
           aria-describedby={describedBy}
           className="input"

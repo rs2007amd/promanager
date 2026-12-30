@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PlusIcon, WrenchIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
+import { PhoneNumber } from "@/components/phone-number";
 import { Badge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
 import { listContractors } from "@/lib/contractors";
@@ -67,9 +68,7 @@ export default async function ContractorsPage({ searchParams }: { searchParams: 
                     </td>
                     <td>{trades[c.trade]}</td>
                     <td className="whitespace-nowrap">
-                      <a href={`tel:${c.phone}`} className="link">
-                        {c.phone}
-                      </a>
+                      <PhoneNumber value={c.phone} flag />
                     </td>
                     <td className="text-muted">{c.email ?? "—"}</td>
                     <td className="whitespace-nowrap text-muted">
