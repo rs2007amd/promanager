@@ -79,7 +79,7 @@ export default async function LeasePage({
         {lease.payments.length === 0 ? (
           <div className="empty py-10">No charges yet.</div>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap table-cards">
             <table className="table">
               <thead>
                 <tr>
@@ -97,9 +97,9 @@ export default async function LeasePage({
                   return (
                     <tr key={p.id}>
                       <td className="font-medium">{month(p.periodMonth)}</td>
-                      <td className="tabular-nums">${Number(p.amount).toLocaleString()}</td>
-                      <td className="text-muted">{fmt(p.dueDate)}</td>
-                      <td>
+                      <td data-label="Amount" className="tabular-nums">${Number(p.amount).toLocaleString()}</td>
+                      <td data-label="Due" className="text-muted">{fmt(p.dueDate)}</td>
+                      <td data-label="Status">
                         {p.status === "PAID" ? (
                           <StatusBadge status="PAID" label={`Paid${p.method ? ` (${p.method})` : ""}`} />
                         ) : (
