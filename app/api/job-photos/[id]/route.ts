@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { openJob } from "@/lib/jobs";
+import { getRemovedPhotos, openJob } from "@/lib/jobs";
 import { PHOTO_TYPES, openPhoto } from "@/lib/photos";
 import { prisma } from "@/lib/prisma";
 import { getManagerFilters } from "@/lib/property-access";
@@ -19,8 +19,9 @@ async function forContractor(token: string, id: string): Promise<string | null> 
 async function forManager(id: string): Promise<string | null> {
   const user = (await auth())?.user;
   if (user?.role !== "MANAGER") return null;
-  const { request } = await getManagerFilters(user.id);
-  return (await prisma.jobPhoto.findFirst({ where: { id, request } }))?.url ?? null;
+  const mine = await getManagerFilters(user.id);
+  const photo = (await prisma.jobPhoto.findFirst({ where: { id, request: mine.request } })) ?? (await getRemovedPhotos(mine, { id }))[0];
+  return photo?.url ?? null;
 }
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {

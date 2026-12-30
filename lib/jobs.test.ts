@@ -312,9 +312,54 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
       expect(await photoStatus(jobPhotos[0].id)).toBe(200);
       blob.del.mockClear();
       expect(await deleteJobPhoto(jobPhotos[0].id, {})).toEqual({ ok: true });
-      expect(blob.del).toHaveBeenCalledWith(jobPhotos[0].url, expect.anything());
       expect(await photoStatus(jobPhotos[0].id)).toBe(404);
       expect(await addPhoto(token, form({ photo: picture }))).toEqual({ ok: true });
+    });
+
+    it("hides a removed photo from everyone but the owner, and says who removed it", async () => {
+      const { request, token } = await schedule(a);
+      expect(await addPhoto(token, form({ photo: picture }))).toEqual({ ok: true });
+      const { id, url } = (await stateOf(request.id)).jobPhotos[0];
+      blob.del.mockClear();
+
+      as(a.manager.id, "MANAGER", "Sam");
+      expect(await requestPage(request.id)).not.toContain("Removed photos");
+      expect(await deleteJobPhoto(id, {})).toEqual({ ok: true });
+      // Once only
+      expect(await deleteJobPhoto(id, {})).toMatchObject({ error: "Photo not found." });
+      expect(blob.del).not.toHaveBeenCalled();
+      expect(await prisma.removedJobPhoto.findUnique({ where: { id } })).toMatchObject({ url, requestId: request.id, removedByName: "Sam" });
+      const events = (await stateOf(request.id)).workEvents.filter((e) => e.action === "PHOTO_REMOVED");
+      expect(events).toMatchObject([{ actorId: a.manager.id, actorName: "Sam", createdAt: expect.any(Date) }]);
+
+      const page = await requestPage(request.id);
+      expect(page).toContain("removed a photo");
+      expect(page).not.toContain(id);
+      expect(await photoStatus(id)).toBe(404);
+      expect(await photoStatus(id, token)).toBe(404);
+      expect(await jobPage(token)).not.toContain(id);
+      for (const user of [a.limited, b.owner]) {
+        as(user.id);
+        expect(await photoStatus(id)).toBe(404);
+      }
+      as(a.tenant.id, "TENANT");
+      expect(await photoStatus(id)).toBe(404);
+
+      as(a.owner.id);
+      expect(await photoStatus(id)).toBe(200);
+      const owners = await requestPage(request.id);
+      expect(owners).toContain(`/api/job-photos/${id}`);
+      expect(owners).toContain("Removed by Sam");
+    });
+
+    it("doesn't say a finished job is not confirmed yet", async () => {
+      const { request, token } = await schedule(a);
+      expect(await requestPage(request.id)).toContain("Not confirmed yet");
+      expect(await markDone(token, {})).toMatchObject({ ok: true });
+      as(a.manager.id);
+      const handledBy = (await requestPage(request.id)).split("Handled by</h2>")[1];
+      expect(handledBy).not.toContain("Not confirmed yet");
+      expect(handledBy.split("Cost</h2>")[0]).toContain("Completed");
     });
   });
 
