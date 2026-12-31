@@ -149,8 +149,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Deleting single records:</strong> managers can delete tenants, units and properties that have no lease
-            or maintenance history. Units with a history can be archived instead. Managers can also delete
-            photos added by contractors, and remove contractors from the list.
+            or maintenance history. Units with a history can be archived instead. Managers can also remove
+            contractors from the list, and photos added by contractors. A removed photo is hidden, not deleted: the
+            company&apos;s owner can still see it.
           </li>
           <li>
             <strong>Deleting everything:</strong> the owner can ask us to delete the company and its data by emailing{" "}
