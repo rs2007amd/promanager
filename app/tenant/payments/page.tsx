@@ -30,6 +30,12 @@ export default async function TenantPayments() {
         }
       />
 
+      {payments.some((p) => p.status === "PROCESSING") && (
+        <p className="text-sm text-muted">
+          Bank payments usually take about 4 business days to clear. Until then they show as Processing, and you don&apos;t need to pay again.
+        </p>
+      )}
+
       {payments.length === 0 ? (
         <div className="empty">
           <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-brand">
@@ -54,8 +60,8 @@ export default async function TenantPayments() {
             </thead>
             <tbody>
               {payments.map((p) => {
-                const unpaid = p.status !== "PAID";
-                const status = !unpaid ? "PAID" : p.status === "FAILED" ? "FAILED" : p.dueDate < now ? "OVERDUE" : "DUE";
+                const unpaid = p.status !== "PAID" && p.status !== "PROCESSING";
+                const status = !unpaid || p.status === "FAILED" ? p.status : p.dueDate < now ? "OVERDUE" : "DUE";
                 return (
                   <tr key={p.id}>
                     <td className="font-medium">

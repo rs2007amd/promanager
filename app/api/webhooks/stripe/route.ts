@@ -39,6 +39,13 @@ export async function POST(req: Request) {
       if (session.payment_status === "paid") {
         // Throws if a refund fails, so Stripe retries the event (safely)
         await handleCheckoutPaid(session, { db: prisma, stripe });
+      } else if (event.type === "checkout.session.completed") {
+        // A bank payment: sent, but it takes days to clear. Only from PENDING,
+        // because Stripe may deliver this after the news that it paid or failed.
+        await prisma.payment.updateMany({
+          where: { stripeSessionId: session.id, status: "PENDING" },
+          data: { status: "PROCESSING" },
+        });
       }
       break;
     }
@@ -49,7 +56,7 @@ export async function POST(req: Request) {
       // Only the charge's current session counts. Older sessions, closed when
       // the tenant opened a new one, are ignored.
       await prisma.payment.updateMany({
-        where: { stripeSessionId: session.id, status: "PENDING" },
+        where: { stripeSessionId: session.id, status: { in: ["PENDING", "PROCESSING"] } },
         data: { status: "FAILED" },
       });
       break;

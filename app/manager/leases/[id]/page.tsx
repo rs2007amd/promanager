@@ -102,6 +102,8 @@ export default async function LeasePage({
                       <td data-label="Status">
                         {p.status === "PAID" ? (
                           <StatusBadge status="PAID" label={`Paid${p.method ? ` (${p.method})` : ""}`} />
+                        ) : p.status === "PROCESSING" ? (
+                          <StatusBadge status="PROCESSING" />
                         ) : (
                           <StatusBadge status={overdue ? "OVERDUE" : "DUE"} />
                         )}

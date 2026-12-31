@@ -13,7 +13,8 @@ const fmtMonth = (d: Date) =>
   d.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
 // Emails tenants about rent that is coming due, due today, or overdue.
-// Tenants of a disabled company get none.
+// Tenants of a disabled company get none, nor does a charge whose bank payment
+// is still clearing (PROCESSING). If that fails, its reminders go on.
 // Safe to run repeatedly: each kind of reminder is sent once per charge.
 export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereInput = {}) {
   const today = startOfDayUtc(now);

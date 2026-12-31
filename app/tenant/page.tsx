@@ -16,7 +16,7 @@ export default async function TenantHome() {
     include: {
       unit: { include: { property: true } },
       payments: {
-        where: { status: { in: ["PENDING", "FAILED"] } },
+        where: { status: { notIn: ["PAID", "REFUNDED"] } },
         orderBy: { dueDate: "asc" },
       },
     },
@@ -40,7 +40,9 @@ export default async function TenantHome() {
   }
 
   const company = await getTenantCompany(session.user.id);
-  const nextDue = lease.payments[0];
+  const processing = lease.payments.filter((p) => p.status === "PROCESSING");
+  const unpaid = lease.payments.filter((p) => p.status !== "PROCESSING");
+  const nextDue = unpaid[0];
   const overdue = nextDue ? nextDue.dueDate < new Date() : false;
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
@@ -59,8 +61,8 @@ export default async function TenantHome() {
               <p className="text-4xl font-semibold tracking-tight tabular-nums">
                 ${Number(nextDue.amount).toLocaleString()}
               </p>
-              {lease.payments.length > 1 && (
-                <p className="text-sm text-white/80">+ {lease.payments.length - 1} more unpaid</p>
+              {unpaid.length > 1 && (
+                <p className="text-sm text-white/80">+ {unpaid.length - 1} more unpaid</p>
               )}
             </div>
             <Link
@@ -77,8 +79,10 @@ export default async function TenantHome() {
             <CheckIcon className="size-5" />
           </span>
           <div>
-            <p className="font-semibold">You&rsquo;re all paid up</p>
-            <p className="text-sm text-muted">Nothing due right now. Thanks!</p>
+            <p className="font-semibold">{processing.length > 0 ? "Your payment is processing" : <>You&rsquo;re all paid up</>}</p>
+            <p className="text-sm text-muted">
+              {processing.length > 0 ? "Bank payments usually take about 4 business days to clear." : "Nothing due right now. Thanks!"}
+            </p>
           </div>
         </section>
       )}
