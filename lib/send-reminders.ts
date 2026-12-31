@@ -1,4 +1,5 @@
 import { Prisma } from "./generated/prisma/client";
+import { nameCharges } from "@/lib/charges";
 import { sendEmail } from "@/lib/email";
 import { startOfDayUtc } from "@/lib/expiry";
 import { buildReminderEmail } from "@/lib/reminder-email";
@@ -9,8 +10,6 @@ const DAY_MS = 86_400_000;
 
 const fmtDate = (d: Date) =>
   d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
-const fmtMonth = (d: Date) =>
-  d.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
 // Emails tenants about rent that is coming due, due today, or overdue.
 // Tenants of a disabled company get none, nor does a charge whose bank payment
@@ -45,6 +44,7 @@ export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereI
     },
   });
 
+  const names = await nameCharges(payments);
   const result = { checked: payments.length, sent: 0, alreadySent: 0, notConfigured: 0, failed: 0 };
 
   for (const payment of payments) {
@@ -76,7 +76,8 @@ export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereI
       kind,
       tenantName: tenant.user.name,
       amount: Number(payment.amount),
-      monthLabel: fmtMonth(payment.periodMonth),
+      label: names.get(payment.id)!,
+      isRent: !!payment.periodMonth,
       dueDateLabel: fmtDate(payment.dueDate),
       unitLabel: `${unit.property.name}, Unit ${unit.unitNumber}`,
       payUrl: `${baseUrl}/tenant/payments`,

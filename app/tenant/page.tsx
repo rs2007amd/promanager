@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { ArrowRightIcon, CheckIcon, CreditCardIcon, HomeIcon, WrenchIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { money } from "@/lib/charges";
 import { getTenantCompany } from "@/lib/company-status";
 import { prisma } from "@/lib/prisma";
 
@@ -59,7 +60,7 @@ export default async function TenantHome() {
             <div className="space-y-1">
               <p className="text-sm font-medium text-white/80">{overdue ? "Overdue since" : "Next payment due"} {fmt(nextDue.dueDate)}</p>
               <p className="text-4xl font-semibold tracking-tight tabular-nums">
-                ${Number(nextDue.amount).toLocaleString()}
+                {money(Number(nextDue.amount))}
               </p>
               {unpaid.length > 1 && (
                 <p className="text-sm text-white/80">+ {unpaid.length - 1} more unpaid</p>

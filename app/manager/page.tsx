@@ -5,12 +5,14 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManager, requireManagerFilters } from "@/lib/authz";
 import { getDashboardStats } from "@/lib/dashboard";
+import { money, nameCharges } from "@/lib/charges";
 import { isReadOnly } from "@/lib/plans";
 
 export default async function ManagerDashboard() {
   const session = await requireManager();
   const mine = await requireManagerFilters();
   const [stats, readOnly] = await Promise.all([getDashboardStats(mine), isReadOnly(mine.companyId)]);
+  const names = await nameCharges(stats.overduePayments);
   const totalUnits = stats.occupiedUnits + stats.vacantUnits;
   const occupancy = totalUnits ? Math.round((stats.occupiedUnits / totalUnits) * 100) : 0;
   const firstName = session.user.name?.split(" ")[0];
@@ -74,7 +76,7 @@ export default async function ManagerDashboard() {
                 <tr>
                   <th>Tenant</th>
                   <th>Property / Unit</th>
-                  <th>Month</th>
+                  <th>For</th>
                   <th>Amount</th>
                   <th>Due</th>
                   <th>Status</th>
@@ -87,14 +89,10 @@ export default async function ManagerDashboard() {
                     <td data-label="Property / Unit" className="text-muted">
                       {p.lease.unit.property.name}, {p.lease.unit.unitNumber}
                     </td>
-                    <td data-label="Month">
-                      {p.periodMonth.toLocaleString("en-US", {
-                        month: "short",
-                        year: "numeric",
-                        timeZone: "UTC",
-                      })}
+                    <td data-label="For" className="break-words">
+                      {names.get(p.id)}
                     </td>
-                    <td data-label="Amount" className="font-medium tabular-nums">${Number(p.amount).toLocaleString()}</td>
+                    <td data-label="Amount" className="font-medium tabular-nums">{money(Number(p.amount))}</td>
                     <td data-label="Due" className="text-muted">{p.dueDate.toLocaleDateString("en-US", { timeZone: "UTC" })}</td>
                     <td data-label="Status">
                       <StatusBadge status="OVERDUE" />

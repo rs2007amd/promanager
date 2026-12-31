@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { nameCharges } from "@/lib/charges";
 import { isCompanyDisabled } from "@/lib/company-status";
 import { prisma } from "@/lib/prisma";
 import { requireLeaseAccess } from "@/lib/authz";
@@ -24,7 +25,7 @@ export async function createRentCheckout(paymentId: string) {
   await requireLeaseAccess(payment.leaseId);
 
   if (payment.status === "PAID") throw new Error("Already paid");
-  if (payment.status === "PROCESSING") throw new Error("Your payment for this month is already being processed.");
+  if (payment.status === "PROCESSING") throw new Error("Your payment is already being processed.");
 
   // Online rent all goes to one Stripe account, so not every company has it
   const { company } = payment.lease.unit.property;
@@ -40,16 +41,12 @@ export async function createRentCheckout(paymentId: string) {
     const previous = await closeCheckoutSession(stripe, payment.stripeSessionId);
     if (previous === "completed") {
       throw new Error(
-        "Your payment for this month is already being processed. Refresh in a minute to see it."
+        "Your payment is already being processed. Refresh in a minute to see it."
       );
     }
   }
 
-  const monthLabel = payment.periodMonth.toLocaleString("en-US", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const label = (await nameCharges([payment])).get(payment.id)!;
 
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -66,7 +63,7 @@ export async function createRentCheckout(paymentId: string) {
           // Amount always comes from the database, never from the client
           unit_amount: Math.round(Number(payment.amount) * 100),
           product_data: {
-            name: `Rent for ${monthLabel}`,
+            name: payment.periodMonth ? `Rent for ${label}` : label,
             description: `${payment.lease.unit.property.name}, Unit ${payment.lease.unit.unitNumber}`,
           },
         },

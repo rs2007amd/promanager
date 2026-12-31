@@ -436,18 +436,19 @@ model Tenant {
 }
 
 model Lease {
-  id              String      @id @default(cuid())
+  id              String         @id @default(cuid())
   tenantId        String
-  tenant          Tenant      @relation(fields: [tenantId], references: [id])
+  tenant          Tenant         @relation(fields: [tenantId], references: [id])
   unitId          String
-  unit            Unit        @relation(fields: [unitId], references: [id])
+  unit            Unit           @relation(fields: [unitId], references: [id])
   startDate       DateTime
   endDate         DateTime
-  rentAmount      Decimal     @db.Decimal(10, 2)
-  securityDeposit Decimal     @db.Decimal(10, 2)
-  dueDay          Int         @default(1) // keep between 1 and 28
-  status          LeaseStatus @default(PENDING)
+  rentAmount      Decimal        @db.Decimal(10, 2)
+  securityDeposit Decimal        @db.Decimal(10, 2)
+  dueDay          Int            @default(1) // keep between 1 and 28
+  status          LeaseStatus    @default(PENDING)
   payments        Payment[]
+  oneOffCharges   OneOffCharge[]
 
   @@index([tenantId])
   @@index([unitId, status])
@@ -458,7 +459,7 @@ model Payment {
   leaseId         String
   lease           Lease         @relation(fields: [leaseId], references: [id])
   amount          Decimal       @db.Decimal(10, 2)
-  periodMonth     DateTime // first day of the month this charge covers
+  periodMonth     DateTime? // first day of the month this rent covers; none for a one-off charge
   dueDate         DateTime
   paidAt          DateTime?
   method          String?
@@ -466,9 +467,32 @@ model Payment {
   stripeSessionId String?       @unique
   createdAt       DateTime      @default(now())
   reminders       ReminderLog[]
+  oneOff          OneOffCharge?
 
   @@unique([leaseId, periodMonth])
   @@index([status, dueDate])
+}
+
+// A charge that isn't a month's rent: what it is for and who added or cancelled
+// it. The lease's history is made from these. Cancelling deletes the payment, so
+// nothing can count it or take money for it, and leaves this. A table of its own,
+// so the app keeps working while this migration is still being applied.
+model OneOffCharge {
+  id              String    @id @default(cuid())
+  leaseId         String
+  lease           Lease     @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  paymentId       String?   @unique // none once cancelled
+  payment         Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  description     String
+  amount          Decimal   @db.Decimal(10, 2)
+  dueDate         DateTime
+  addedByName     String
+  createdAt       DateTime  @default(now())
+  cancelledAt     DateTime?
+  cancelledByName String?
+  cancelEmailed   Boolean   @default(false) // whether the tenant was told
+
+  @@index([leaseId])
 }
 
 model MaintenanceRequest {

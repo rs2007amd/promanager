@@ -26,17 +26,17 @@ vi.mock("next/navigation", () => ({
 vi.mock("./email", () => ({ sendEmail: async () => ({ sent: true }) }));
 vi.mock("./billing-stripe", () => ({ billingReady: () => true, getBilling: () => null }));
 vi.mock("./stripe", () => ({
-  closeCheckoutSession: vi.fn(),
+  closeCheckoutSession: async () => "closed",
   getStripe: () => ({ checkout: { sessions: { create: async () => ({ id: `cs_${randomUUID()}`, url: "https://pay.test" }) } } }),
 }));
 
 // Every action a manager has. A new one has to be put in one of these lists.
-const BLOCKED = ["createProperty", "updateProperty", "sharePropertyWithManager", "createUnit", "updateUnit", "restoreUnit", "createLease", "createTenant", "updateTenant", "sendInvitation", "sendAgain"];
+const BLOCKED = ["createProperty", "updateProperty", "sharePropertyWithManager", "createUnit", "updateUnit", "restoreUnit", "createLease", "addCharge", "createTenant", "updateTenant", "sendInvitation", "sendAgain"];
 const ALLOWED = [
   // Getting down to 3 units
   "deleteProperty", "deleteUnit", "archive", "endLease", "deleteTenant",
   // Tenants notice no difference
-  "markPaymentPaid", "resetTenantPassword",
+  "markPaymentPaid", "cancelCharge", "resetTenantPassword",
   // Repairs, including finding someone to do them
   "createContractor", "updateContractor", "deleteContractor", "assignRequest", "sendLinkAgain", "completeRequest", "reopenRequest", "deleteJobPhoto",
   // Keeping people out, and paying
@@ -124,6 +124,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
       updateUnit: () => properties.updateUnit(w.units[1].id, {}, unitForm()),
       restoreUnit: () => properties.restoreUnit(id, w.units[5].id, {}),
       createLease: () => leases.createLease({}, lease),
+      addCharge: () => leases.addCharge(w.lease.id, {}, form({ description: "Lock change", amount: "75", dueDate: new Date().toISOString().slice(0, 10) })),
       createTenant: () => tenants.createTenant({}, person),
       updateTenant: () => tenants.updateTenant(w.tenant.tenant!.id, {}, person),
       sendInvitation: () => team.sendInvitation(w.company.id, {}, form({ email: `x@${tag}.test`, access: "all" })),
@@ -136,6 +137,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
         prisma.user.findMany({ where: { companyId: w.company.id }, orderBy: { id: "asc" } }),
         prisma.invitation.findMany({ where: { companyId: w.company.id } }),
         prisma.lease.count({ where: { unit: { propertyId: id } } }),
+        prisma.payment.count({ where: { lease: { unit: { propertyId: id } } } }),
       ]);
     const before = await state();
     for (const [name, attempt] of Object.entries(tries)) expect([name, (await attempt()).error]).toEqual([name, expect.stringContaining("read-only")]);
@@ -165,6 +167,9 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
     await expect(contractors.deleteContractor(contractorId, {})).rejects.toThrow("redirect");
     expect(await prisma.maintenanceRequest.findUnique({ where: { id: w.request.id } })).toMatchObject({ status: "RESOLVED" });
     expect(await leases.markPaymentPaid(w.payment.id, {}, form({ method: "cash" }))).toEqual({ ok: true });
+    const due = new Date();
+    const oneOff = await prisma.payment.create({ data: { leaseId: w.lease.id, amount: 75, dueDate: due, oneOff: { create: { leaseId: w.lease.id, description: "Lock change", amount: 75, dueDate: due, addedByName: "Pat" } } } });
+    expect(await leases.cancelCharge(oneOff.id, {})).toEqual({ ok: true });
     expect(await tenants.resetTenantPassword(w.tenant.tenant!.id, {})).toHaveProperty("message");
     expect(await team.cancelInvite(w.company.id, w.invitation.id, {})).toEqual({ ok: true });
     expect(await team.removeTeamManager(w.company.id, w.manager.id, {})).toEqual({ ok: true });

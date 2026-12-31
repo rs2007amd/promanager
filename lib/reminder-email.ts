@@ -4,7 +4,8 @@ export type ReminderEmailInput = {
   kind: ReminderKindName;
   tenantName: string;
   amount: number;
-  monthLabel: string; // for example "November 2026"
+  label: string; // the month, for example "November 2026", or what a one-off charge is for
+  isRent: boolean; // false for a one-off charge
   dueDateLabel: string; // for example "Nov 5, 2026"
   unitLabel: string; // for example "Oak Street Apartments, Unit 1A"
   payUrl: string;
@@ -27,18 +28,20 @@ export function buildReminderEmail(input: ReminderEmailInput) {
     maximumFractionDigits: 2,
   })}`;
 
+  const what = input.isRent ? `Your rent for ${input.label}` : `Your charge for "${input.label}"`;
+
   let subject: string;
   let intro: string;
 
   if (input.kind === "BEFORE_DUE") {
-    subject = `Rent reminder: ${money} due ${input.dueDateLabel}`;
-    intro = `Your rent for ${input.monthLabel} (${money}) is due on ${input.dueDateLabel}.`;
+    subject = `${input.isRent ? "Rent" : "Payment"} reminder: ${money} due ${input.dueDateLabel}`;
+    intro = `${what} (${money}) is due on ${input.dueDateLabel}.`;
   } else if (input.kind === "ON_DUE") {
-    subject = `Rent due today: ${money}`;
-    intro = `Your rent for ${input.monthLabel} (${money}) is due today.`;
+    subject = `${input.isRent ? "Rent" : "Payment"} due today: ${money}`;
+    intro = `${what} (${money}) is due today.`;
   } else {
-    subject = `Rent payment overdue: ${money} for ${input.monthLabel}`;
-    intro = `Our records show your rent for ${input.monthLabel} (${money}), which was due on ${input.dueDateLabel}, has not been paid yet. If you have already paid, please let your property manager know.`;
+    subject = `${input.isRent ? "Rent payment" : "Payment"} overdue: ${money} for ${input.label}`;
+    intro = `Our records show ${what.replace("Your", "your")} (${money}), which was due on ${input.dueDateLabel}, has not been paid yet. If you have already paid, please let your property manager know.`;
   }
 
   const linkLabel = input.payOnline ? "Pay online or view your payments" : "View your payments";
