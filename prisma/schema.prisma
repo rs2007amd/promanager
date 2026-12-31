@@ -205,6 +205,7 @@ model User {
   companiesOwned    Company[]          @relation("CompanyOwner")
   invitationsSent   Invitation[]
   removedManager    RemovedManager?
+  addedCharges      OneOffCharge[]
 
   @@index([companyId])
 }
@@ -458,7 +459,7 @@ model Payment {
   leaseId         String
   lease           Lease         @relation(fields: [leaseId], references: [id])
   amount          Decimal       @db.Decimal(10, 2)
-  periodMonth     DateTime // first day of the month this charge covers
+  periodMonth     DateTime? // first day of the month this rent covers; none for a one-off charge
   dueDate         DateTime
   paidAt          DateTime?
   method          String?
@@ -466,9 +467,25 @@ model Payment {
   stripeSessionId String?       @unique
   createdAt       DateTime      @default(now())
   reminders       ReminderLog[]
+  oneOff          OneOffCharge?
 
   @@unique([leaseId, periodMonth])
   @@index([status, dueDate])
+}
+
+// What a charge that isn't a month's rent is for, and who added it: the lease's
+// history is made from these. A table of its own, so the app keeps working
+// while this migration is still being applied.
+model OneOffCharge {
+  paymentId   String   @id
+  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  description String
+  addedById   String?
+  addedBy     User?    @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  addedByName String // copied in, for when the account is gone
+  createdAt   DateTime @default(now())
+
+  @@index([addedById])
 }
 
 model MaintenanceRequest {

@@ -46,7 +46,8 @@ describe("buildReminderEmail", () => {
   const base = {
     tenantName: "Avery Johnson",
     amount: 850,
-    monthLabel: "November 2026",
+    label: "November 2026",
+    isRent: true,
     dueDateLabel: "Nov 16, 2026",
     unitLabel: "Oak Street Apartments, Unit 1A",
     payUrl: "https://example.com/tenant/payments",
@@ -76,6 +77,14 @@ describe("buildReminderEmail", () => {
       (kind) => buildReminderEmail({ ...base, kind }).subject
     );
     expect(new Set(subjects).size).toBe(3);
+  });
+
+  it("names a one-off charge, and doesn't call it rent", () => {
+    for (const kind of ["BEFORE_DUE", "ON_DUE", "OVERDUE"] as const) {
+      const email = buildReminderEmail({ ...base, kind, label: "Lock change", isRent: false });
+      expect(email.text).toContain('our charge for "Lock change" ($850.00)');
+      expect(email.subject + email.text).not.toMatch(/\brent\b/i);
+    }
   });
 
   it("does not threaten fees in the overdue notice", () => {

@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { formatDateTime } from "@/app/admin/format";
 import { ActionButton } from "@/components/action-button";
+import { LockedForm } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
+import { money, nameCharges } from "@/lib/charges";
+import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
-import { endLease, markPaymentPaid } from "../actions";
+import { addCharge, endLease, markPaymentPaid } from "../actions";
+import { AddChargeForm } from "./add-charge-form";
 import { MarkPaidForm } from "./mark-paid-form";
 
 export default async function LeasePage({
@@ -21,15 +26,21 @@ export default async function LeasePage({
     include: {
       tenant: { include: { user: { select: { name: true, email: true } } } },
       unit: { include: { property: true } },
-      payments: { orderBy: { periodMonth: "desc" } },
+      payments: { orderBy: { dueDate: "desc" } },
     },
   });
   if (!lease) notFound();
 
+  const oneOffIds = lease.payments.filter((p) => !p.periodMonth).map((p) => p.id);
+  const [names, readOnly, history] = await Promise.all([
+    nameCharges(lease.payments),
+    isReadOnly(mine.companyId),
+    // Not asked before there are any, so also not before the migration has run
+    oneOffIds.length ? prisma.oneOffCharge.findMany({ where: { paymentId: { in: oneOffIds } }, include: { payment: true }, orderBy: { createdAt: "desc" } }) : [],
+  ]);
+
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
-  const month = (d: Date) =>
-    d.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
   const now = new Date();
 
   const facts: { label: string; value: React.ReactNode }[] = [
@@ -75,7 +86,7 @@ export default async function LeasePage({
       </section>
 
       <section className="space-y-4">
-        <h2 className="section-title">Rent charges</h2>
+        <h2 className="section-title">Charges</h2>
         {lease.payments.length === 0 ? (
           <div className="empty py-10">No charges yet.</div>
         ) : (
@@ -83,7 +94,7 @@ export default async function LeasePage({
             <table className="table">
               <thead>
                 <tr>
-                  <th>Month</th>
+                  <th>For</th>
                   <th>Amount</th>
                   <th>Due</th>
                   <th>Status</th>
@@ -96,8 +107,8 @@ export default async function LeasePage({
                   const overdue = unpaid && p.dueDate < now;
                   return (
                     <tr key={p.id}>
-                      <td className="font-medium">{month(p.periodMonth)}</td>
-                      <td data-label="Amount" className="tabular-nums">${Number(p.amount).toLocaleString()}</td>
+                      <td className="font-medium break-words">{names.get(p.id)}</td>
+                      <td data-label="Amount" className="tabular-nums">{money(Number(p.amount))}</td>
                       <td data-label="Due" className="text-muted">{fmt(p.dueDate)}</td>
                       <td data-label="Status">
                         {p.status === "PAID" ? (
@@ -118,12 +129,38 @@ export default async function LeasePage({
         )}
       </section>
 
+      <section className="card max-w-2xl space-y-4">
+        <div className="space-y-1">
+          <h2 className="section-title">Add a charge</h2>
+          <p className="text-sm text-muted">For something other than the monthly rent. The tenant sees it with their rent and pays it the same way.</p>
+        </div>
+        <LockedForm locked={readOnly}>
+          <AddChargeForm action={addCharge.bind(null, lease.id)} />
+        </LockedForm>
+      </section>
+
+      {history.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="section-title">History</h2>
+          <ul className="space-y-2">
+            {history.map((h) => (
+              <li key={h.paymentId} className="card space-y-1 p-4 text-sm sm:p-4">
+                <p className="break-words">
+                  <span className="font-medium">{h.addedByName}</span> added a charge: {h.description}, {money(Number(h.payment.amount))}, due {fmt(h.payment.dueDate)}
+                </p>
+                <p className="text-xs text-muted">{formatDateTime(h.createdAt)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {lease.status === "ACTIVE" && (
         <section className="card-danger max-w-2xl space-y-3">
           <h2 className="section-title text-danger">End lease</h2>
           <p className="text-sm text-muted">
-            Marks the lease ended and the unit vacant. Future unpaid charges are
-            removed. Past charges stay on record.
+            Marks the lease ended and the unit vacant. Unpaid rent for future months is
+            removed. Past rent and one-off charges stay on record.
           </p>
           <ActionButton
             action={endLease.bind(null, lease.id)}

@@ -31,7 +31,7 @@ vi.mock("./stripe", () => ({
 }));
 
 // Every action a manager has. A new one has to be put in one of these lists.
-const BLOCKED = ["createProperty", "updateProperty", "sharePropertyWithManager", "createUnit", "updateUnit", "restoreUnit", "createLease", "createTenant", "updateTenant", "sendInvitation", "sendAgain"];
+const BLOCKED = ["createProperty", "updateProperty", "sharePropertyWithManager", "createUnit", "updateUnit", "restoreUnit", "createLease", "addCharge", "createTenant", "updateTenant", "sendInvitation", "sendAgain"];
 const ALLOWED = [
   // Getting down to 3 units
   "deleteProperty", "deleteUnit", "archive", "endLease", "deleteTenant",
@@ -124,6 +124,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
       updateUnit: () => properties.updateUnit(w.units[1].id, {}, unitForm()),
       restoreUnit: () => properties.restoreUnit(id, w.units[5].id, {}),
       createLease: () => leases.createLease({}, lease),
+      addCharge: () => leases.addCharge(w.lease.id, {}, form({ description: "Lock change", amount: "75", dueDate: new Date().toISOString().slice(0, 10) })),
       createTenant: () => tenants.createTenant({}, person),
       updateTenant: () => tenants.updateTenant(w.tenant.tenant!.id, {}, person),
       sendInvitation: () => team.sendInvitation(w.company.id, {}, form({ email: `x@${tag}.test`, access: "all" })),
@@ -136,6 +137,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
         prisma.user.findMany({ where: { companyId: w.company.id }, orderBy: { id: "asc" } }),
         prisma.invitation.findMany({ where: { companyId: w.company.id } }),
         prisma.lease.count({ where: { unit: { propertyId: id } } }),
+        prisma.payment.count({ where: { lease: { unit: { propertyId: id } } } }),
       ]);
     const before = await state();
     for (const [name, attempt] of Object.entries(tries)) expect([name, (await attempt()).error]).toEqual([name, expect.stringContaining("read-only")]);

@@ -9,7 +9,7 @@ import HistoryPage from "@/app/admin/history/page";
 import { changeCreator } from "@/app/admin/properties/actions";
 import { GET as getPhoto } from "@/app/api/photos/[id]/route";
 import { POST as rentWebhook } from "@/app/api/webhooks/stripe/route";
-import { createLease, endLease, markPaymentPaid } from "@/app/manager/leases/actions";
+import { addCharge, createLease, endLease, markPaymentPaid } from "@/app/manager/leases/actions";
 import LeasePage from "@/app/manager/leases/[id]/page";
 import NewLeasePage from "@/app/manager/leases/new/page";
 import LeasesPage from "@/app/manager/leases/page";
@@ -522,6 +522,71 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "");
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+  });
+
+  it("adds a one-off charge that is paid, reminded about and kept like rent", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_x");
+    const w = await build("O", true);
+    const values = { description: "  Lock \n change ", amount: "75.50", dueDate: dateIn(2) };
+    const add = (more = {}, id = w.lease.id) => addCharge(id, {}, form({ ...values, ...more }));
+    const charges = () => prisma.payment.findMany({ where: { leaseId: w.lease.id, periodMonth: null }, include: { oneOff: true }, orderBy: { createdAt: "asc" } });
+
+    // Not for tenants, other companies, managers without the property, or nonsense
+    as(w.tenantUser.id, "TENANT");
+    await expect(add()).rejects.toThrow("Forbidden");
+    as(b.all.id);
+    expect(await add()).toMatchObject({ error: "Lease not found." });
+    const elsewhere = await prisma.user.create({ data: { name: "E", email: `e@${tag}.test`, passwordHash: "x", role: "MANAGER", companyId: w.company.id, managerLimit: { create: {} } } });
+    as(elsewhere.id);
+    expect(await add()).toMatchObject({ error: "Lease not found." });
+    as(w.limited.id);
+    for (const bad of [{ amount: "0" }, { amount: "-5" }, { amount: "1.234" }, { amount: "1e3" }, { amount: "" }, { description: " " }, { description: "x".repeat(101) }, { dueDate: dateIn(-5) }, { dueDate: dateIn(500) }, { dueDate: "" }]) {
+      const result = await add(bad);
+      expect([bad, Object.keys(result.fieldErrors ?? {})]).toEqual([bad, Object.keys(bad)]);
+      expect(result.values).toMatchObject(bad);
+    }
+    expect(await charges()).toEqual([]);
+
+    // Two on one lease, also for the same thing, next to the rent
+    expect(await add()).toEqual({ ok: true, message: "Added: Lock change, $75.50." });
+    expect(await add({ amount: "20" })).toMatchObject({ ok: true });
+    const [charge, second] = await charges();
+    expect(charge).toMatchObject({ status: "PENDING", oneOff: { description: "Lock change", addedById: w.limited.id, addedByName: "Pat" } });
+    let html = await show(LeasePage({ params: Promise.resolve({ id: w.lease.id }) } as Parameters<typeof LeasePage>[0]));
+    expect(html).toContain("January 1970");
+    expect(html).toContain("added a charge: Lock change, $75.50");
+
+    // The tenant pays it like rent, under its own name
+    as(w.tenantUser.id, "TENANT");
+    html = await show(TenantPayments());
+    expect(html).toContain("Lock change");
+    expect(html).toContain(">Pay</button>");
+    await expect(createRentCheckout(charge.id)).rejects.toThrow("redirect https://stripe.test");
+    expect(checkout.mock.lastCall![0].line_items[0].price_data).toMatchObject({ unit_amount: 7550, product_data: { name: "Lock change" } });
+
+    // Reminded about by name, and so when its bank payment fails
+    await prisma.payment.update({ where: { id: w.payment.id }, data: { status: "PAID" } });
+    sendEmail.mockClear();
+    await sendReminders(new Date(), { id: w.company.id });
+    expect(sendEmail.mock.calls.map(([m]) => m.subject).sort()).toEqual([expect.stringMatching(/^Payment reminder: \$20\.00/), expect.stringMatching(/^Payment reminder: \$75\.50/)]);
+    const { stripeSessionId } = await prisma.payment.findUniqueOrThrow({ where: { id: charge.id } });
+    sendEmail.mockClear();
+    const body = JSON.stringify({ type: "checkout.session.async_payment_failed", data: { object: { id: stripeSessionId, mode: "payment" } } });
+    await rentWebhook(new Request("http://x", { method: "POST", body, headers: { "stripe-signature": "x" } }));
+    expect(sendEmail.mock.calls[0][0].subject).toBe("Your payment failed: $75.50 for Lock change");
+    expect(sendEmail.mock.calls[0][0].text).not.toMatch(/\brent\b/);
+
+    // Overdue on the dashboard, and still owed after the lease has ended
+    await prisma.payment.update({ where: { id: charge.id }, data: { dueDate: new Date(Date.now() - 2 * day) } });
+    as(w.all.id);
+    expect(await show(ManagerDashboard())).toContain("Lock change");
+    expect(await endLease(w.lease.id, {})).toMatchObject({ ok: true });
+    expect((await charges()).map((c) => c.id)).toEqual([charge.id, second.id]);
+    expect(await add({ description: "Broken window" })).toMatchObject({ ok: true });
+    expect(await markPaymentPaid(charge.id, {}, form({ method: "cash" }))).toEqual({ ok: true });
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
   });
 
   it("lets only admins add, rename and give an owner to a company", async () => {

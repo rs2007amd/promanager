@@ -43,4 +43,14 @@ export const leaseSchema = z
     path: ["endDate"],
   });
 
+// A due date can't be in the past. Yesterday is let through, because it can
+// already be tomorrow in UTC while it is still today for the manager.
+export const chargeSchema = z.object({
+  description: z.string().transform((s) => s.replace(/\s+/g, " ").trim()).pipe(z.string().min(3, "At least 3 characters").max(100, "At most 100 characters")),
+  amount: z.string().trim().regex(/^\d+(\.\d{1,2})?$/, "Enter an amount like 75 or 75.50").pipe(number(1, 100000)),
+  dueDate: dateString
+    .refine((d) => d.getTime() > Date.now() - 2 * 86_400_000, "The due date can't be in the past")
+    .refine((d) => d.getTime() < Date.now() + 366 * 86_400_000, "Choose a date within a year"),
+});
+
 export const PAYMENT_METHODS = ["cash", "check", "bank transfer", "other"] as const;

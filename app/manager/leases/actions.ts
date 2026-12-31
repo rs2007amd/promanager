@@ -3,14 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { refuseReadOnly, requireManagerFilters } from "@/lib/authz";
+import { refuseReadOnly, requireManager, requireManagerFilters } from "@/lib/authz";
+import { money } from "@/lib/charges";
 import { monthStart } from "@/lib/dates";
+import { Prisma } from "@/lib/generated/prisma/client";
 import { firstCharge } from "@/lib/leases";
 import { getArchivedUnits, getPlan } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { closeCheckoutSession, getStripe } from "@/lib/stripe";
 import type { FormState } from "@/lib/form-state";
-import { PAYMENT_METHODS, leaseSchema } from "@/lib/validation/tenant-lease";
+import { PAYMENT_METHODS, chargeSchema, leaseSchema } from "@/lib/validation/tenant-lease";
 
 function toValues(formData: FormData) {
   const values: Record<string, string> = {};
@@ -144,7 +146,8 @@ export async function endLease(leaseId: string, _prev: FormState): Promise<FormS
   await prisma.$transaction([
     prisma.lease.update({ where: { id: leaseId }, data: { status: "ENDED" } }),
     prisma.unit.update({ where: { id: lease.unitId }, data: { status: "VACANT" } }),
-    // Remove charges for months after this one, which will never be owed
+    // Remove rent for months after this one, which will never be owed. One-off
+    // charges have no month and stay.
     prisma.payment.deleteMany({
       where: { leaseId, status: "PENDING", periodMonth: { gt: currentMonth } },
     }),
@@ -152,6 +155,39 @@ export async function endLease(leaseId: string, _prev: FormState): Promise<FormS
 
   refresh(leaseId);
   return { ok: true, message: "Lease ended. The unit is vacant again." };
+}
+
+// Also for a lease that has ended, for example for damage found afterwards
+export async function addCharge(leaseId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const mine = await requireManagerFilters();
+  const { user } = await requireManager();
+  const refused = await refuseReadOnly(mine);
+  if (refused) return refused;
+  const values = toValues(formData);
+
+  const parsed = chargeSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: "Please fix the highlighted fields.", fieldErrors: z.flattenError(parsed.error).fieldErrors, values };
+  }
+  const { description, amount, dueDate } = parsed.data;
+
+  const lease = await prisma.lease.findUnique({ where: { ...mine.lease, id: leaseId }, select: { id: true } });
+  if (!lease) return { error: "Lease not found.", values };
+
+  try {
+    await prisma.payment.create({
+      data: { leaseId: lease.id, amount, dueDate, oneOff: { create: { description, addedById: user.id, addedByName: user.name ?? "A manager" } } },
+    });
+  } catch (error) {
+    // The minutes before the migration has run: a month is still required
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2011", "P2021"].includes(error.code)) {
+      return { error: "This isn't ready yet. Try again in a few minutes.", values };
+    }
+    throw error;
+  }
+
+  refresh(lease.id);
+  return { ok: true, message: `Added: ${description}, ${money(amount)}.` };
 }
 
 export async function markPaymentPaid(
