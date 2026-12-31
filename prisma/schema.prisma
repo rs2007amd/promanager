@@ -29,6 +29,7 @@ enum PaymentStatus {
   PAID
   FAILED
   REFUNDED
+  PROCESSING // a bank payment was sent and hasn't cleared yet
 }
 
 enum ReminderKind {

@@ -24,6 +24,7 @@ export async function createRentCheckout(paymentId: string) {
   await requireLeaseAccess(payment.leaseId);
 
   if (payment.status === "PAID") throw new Error("Already paid");
+  if (payment.status === "PROCESSING") throw new Error("Your payment for this month is already being processed.");
 
   // Online rent all goes to one Stripe account, so not every company has it
   const { company } = payment.lease.unit.property;
