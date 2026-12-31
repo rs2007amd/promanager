@@ -44,10 +44,11 @@ import { prisma } from "./prisma";
 import { getManagerProperties, getPropertyManagers } from "./property-access";
 import { sendReminders } from "./send-reminders";
 
-const { signedIn, blob, checkout, sendEmail } = vi.hoisted(() => ({
+const { signedIn, blob, checkout, closeCheckout, sendEmail } = vi.hoisted(() => ({
   signedIn: { id: "", role: "MANAGER", name: "Pat" },
   blob: { get: vi.fn(), put: vi.fn() },
   checkout: vi.fn(),
+  closeCheckout: vi.fn(),
   sendEmail: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { ...signedIn } }) }));
@@ -63,7 +64,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@vercel/blob", () => blob);
 vi.mock("./stripe", () => ({
   getStripe: () => ({ checkout: { sessions: { create: checkout } } }),
-  closeCheckoutSession: async () => "closed",
+  closeCheckoutSession: closeCheckout,
 }));
 vi.mock("./email", () => ({ sendEmail }));
 
@@ -174,6 +175,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     blob.get.mockReset().mockImplementation(async () => ({ statusCode: 200, stream: new Blob(["img"]).stream(), blob: { contentType: "image/png" } }));
     blob.put.mockReset().mockResolvedValue({ url: "https://x.private.blob.vercel-storage.com/maintenance/new.png" });
     checkout.mockReset().mockResolvedValue({ id: `cs_${randomUUID()}`, url: "https://stripe.test" });
+    closeCheckout.mockReset().mockResolvedValue("closed");
     sendEmail.mockReset().mockResolvedValue({ sent: true });
   });
 
@@ -350,6 +352,44 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     expect(html).toContain("Pay rent");
     await expect(createRentCheckout(a.payment.id)).rejects.toThrow("redirect https://stripe.test");
     expect(checkout.mock.calls[0][0].metadata).toMatchObject({ paymentId: a.payment.id, companyId: a.company.id });
+  });
+
+  it("offers only card and bank account for rent, with the tenant's email filled in", async () => {
+    for (const [id, role] of [[a.tenantUser.id, "TENANT"], [a.all.id, "MANAGER"]]) {
+      as(id, role);
+      await expect(createRentCheckout(a.payment.id)).rejects.toThrow("redirect https://stripe.test");
+      expect(checkout.mock.lastCall![0]).toMatchObject({
+        allowed_payment_method_types: ["card", "us_bank_account"],
+        wallet_options: { link: { display: "never" } },
+        customer_email: a.tenantUser.email,
+      });
+    }
+  });
+
+  it("lets rent be paid again after a bank payment failed, but not while one is processing", async () => {
+    // Stripe says "complete" for both, so only our own status tells them apart
+    closeCheckout.mockResolvedValue("completed");
+    const charge = await prisma.payment.create({
+      data: { leaseId: a.lease.id, amount: 500, periodMonth: new Date(Date.UTC(1971, 0, 1)), dueDate: new Date(), stripeSessionId: `cs_${randomUUID()}` },
+    });
+    const byHand = () => markPaymentPaid(charge.id, {}, form({ method: "check" }));
+
+    as(a.tenantUser.id, "TENANT");
+    await expect(createRentCheckout(charge.id)).rejects.toThrow("already being processed");
+    as(a.all.id);
+    expect(await byHand()).toMatchObject({ error: expect.stringContaining("already paid this online") });
+    expect(checkout).not.toHaveBeenCalled();
+
+    const fail = () => prisma.payment.update({ where: { id: charge.id }, data: { status: "FAILED" } });
+    await fail();
+    as(a.tenantUser.id, "TENANT");
+    await expect(createRentCheckout(charge.id)).rejects.toThrow("redirect https://stripe.test");
+    expect(await prisma.payment.findUnique({ where: { id: charge.id } })).toMatchObject({ status: "PENDING" });
+
+    await fail();
+    as(a.all.id);
+    expect(await byHand()).toEqual({ ok: true });
+    await prisma.payment.delete({ where: { id: charge.id } });
   });
 
   it("lets only admins add, rename and give an owner to a company", async () => {
