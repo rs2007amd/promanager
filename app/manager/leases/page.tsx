@@ -44,7 +44,7 @@ export default async function LeasesPage() {
           <p>Create a lease to link a tenant to a vacant unit.</p>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table className="table">
             <thead>
               <tr>
@@ -62,14 +62,14 @@ export default async function LeasesPage() {
               {leases.map((l) => (
                 <tr key={l.id}>
                   <td className="font-medium">{l.tenant.user.name}</td>
-                  <td className="text-muted">
+                  <td data-label="Property / Unit" className="text-muted">
                     {l.unit.property.name}, {l.unit.unitNumber}
                   </td>
-                  <td className="whitespace-nowrap text-muted">
+                  <td data-label="Term" className="whitespace-nowrap text-muted">
                     {fmt(l.startDate)} – {fmt(l.endDate)}
                   </td>
-                  <td className="font-medium tabular-nums">${Number(l.rentAmount).toLocaleString()}</td>
-                  <td>
+                  <td data-label="Rent" className="font-medium tabular-nums">${Number(l.rentAmount).toLocaleString()}</td>
+                  <td data-label="Status">
                     <StatusBadge status={l.status} />
                   </td>
                   <td className="text-right">

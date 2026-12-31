@@ -43,7 +43,7 @@ export default async function ContractorsPage({ searchParams }: { searchParams: 
           <p>{search ? "Try another name or trade." : "Add one here, or open a maintenance request to find one near the property."}</p>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table className="table">
             <thead>
               <tr>
@@ -65,14 +65,14 @@ export default async function ContractorsPage({ searchParams }: { searchParams: 
                         {c.name}
                       </Link>
                     </td>
-                    <td>{trades[c.trade]}</td>
-                    <td className="whitespace-nowrap">
+                    <td data-label="Trade">{trades[c.trade]}</td>
+                    <td data-label="Phone" className="whitespace-nowrap">
                       <a href={`tel:${c.phone}`} className="link">
                         {c.phone}
                       </a>
                     </td>
-                    <td className="text-muted">{c.email ?? "—"}</td>
-                    <td className="whitespace-nowrap text-muted">
+                    <td data-label="Email" className="text-muted">{c.email ?? "—"}</td>
+                    <td data-label="Insurance" className="whitespace-nowrap text-muted">
                       {warning ? <Badge tone="danger">Expired</Badge> : expires ? `Until ${expires.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" })}` : "—"}
                     </td>
                   </tr>

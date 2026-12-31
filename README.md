@@ -276,6 +276,8 @@ They describe what the app does, so a change to plans, data, or outside services
    subscribed to `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`,
    `checkout.session.async_payment_failed`, and `checkout.session.expired`.
+   Under Settings > Payment methods, turn on **Cards** and **ACH Direct Debit** (US bank
+   account). Rent checkout offers only these two, and only while they are on there.
 5. In GitHub, create a `production` environment with a
    `PRODUCTION_DATABASE_URL` secret (direct connection string). The
    `Migrate production database` workflow uses it after CI passes on `main`.
