@@ -8,6 +8,7 @@ import CompaniesPage from "@/app/admin/companies/page";
 import HistoryPage from "@/app/admin/history/page";
 import { changeCreator } from "@/app/admin/properties/actions";
 import { GET as getPhoto } from "@/app/api/photos/[id]/route";
+import { POST as rentWebhook } from "@/app/api/webhooks/stripe/route";
 import { createLease, endLease, markPaymentPaid } from "@/app/manager/leases/actions";
 import LeasePage from "@/app/manager/leases/[id]/page";
 import NewLeasePage from "@/app/manager/leases/new/page";
@@ -63,7 +64,11 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@vercel/blob", () => blob);
 vi.mock("./stripe", () => ({
-  getStripe: () => ({ checkout: { sessions: { create: checkout } } }),
+  getStripe: () => ({
+    checkout: { sessions: { create: checkout } },
+    paymentIntents: { retrieve: async () => ({ payment_method: { type: "us_bank_account" } }) },
+    webhooks: { constructEvent: (body: string) => JSON.parse(body) },
+  }),
   closeCheckoutSession: closeCheckout,
 }));
 vi.mock("./email", () => ({ sendEmail }));
@@ -390,6 +395,77 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     as(a.all.id);
     expect(await byHand()).toEqual({ ok: true });
     await prisma.payment.delete({ where: { id: charge.id } });
+  });
+
+  it("shows a bank payment as processing until it clears or fails, without reminders", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_x");
+    // Its own company, so the only charge is this one, overdue for 5 days
+    const w = await build("P", true);
+    const status = async () => (await prisma.payment.findUniqueOrThrow({ where: { id: w.payment.id } })).status;
+    const reminders = async () => {
+      sendEmail.mockClear();
+      await sendReminders(new Date(), { id: w.company.id });
+      return sendEmail.mock.calls.length;
+    };
+    const tell = async (type: string, id: string, payment_status = "unpaid") => {
+      const object = { id, mode: "payment", payment_status, payment_intent: "pi_1", metadata: { paymentId: w.payment.id, companyId: w.company.id } };
+      const body = JSON.stringify({ type: `checkout.session.${type}`, data: { object } });
+      const res = await rentWebhook(new Request("http://x", { method: "POST", body, headers: { "stripe-signature": "x" } }));
+      expect(res.status).toBe(200);
+    };
+    const pay = async () => {
+      as(w.tenantUser.id, "TENANT");
+      await expect(createRentCheckout(w.payment.id)).rejects.toThrow("redirect https://stripe.test");
+      return (await prisma.payment.findUniqueOrThrow({ where: { id: w.payment.id } })).stripeSessionId!;
+    };
+    const leasePage = () => {
+      as(w.all.id);
+      return show(LeasePage({ params: Promise.resolve({ id: w.lease.id }) } as Parameters<typeof LeasePage>[0]));
+    };
+
+    const first = await pay();
+    expect(await status()).toBe("PENDING");
+    await tell("completed", first);
+    expect(await status()).toBe("PROCESSING");
+
+    let html = await show(TenantPayments());
+    expect(html).toContain("Processing");
+    expect(html).not.toContain("Pay rent");
+    expect(html).not.toContain("Overdue");
+    html = await show(TenantHome());
+    expect(html).toContain("Your payment is processing");
+    expect(html).not.toContain("Overdue");
+    await expect(createRentCheckout(w.payment.id)).rejects.toThrow("already being processed");
+    html = await leasePage();
+    expect(html).toContain("Processing");
+    expect(html).not.toContain("Overdue");
+    expect(await show(ManagerDashboard())).toContain("Nothing overdue");
+    expect(await reminders()).toBe(0);
+
+    // It fails: the tenant can pay again and is reminded again
+    await tell("async_payment_failed", first);
+    expect(await status()).toBe("FAILED");
+    as(w.tenantUser.id, "TENANT");
+    expect(await show(TenantPayments())).toContain("Pay rent");
+    expect(await reminders()).toBe(1);
+
+    // Old news about the first try changes nothing, before or after a new one
+    await tell("completed", first);
+    expect(await status()).toBe("FAILED");
+    checkout.mockResolvedValue({ id: `cs_${randomUUID()}`, url: "https://stripe.test" });
+    const second = await pay();
+    expect(second).not.toBe(first);
+    await tell("completed", first);
+    expect(await status()).toBe("PENDING");
+
+    await tell("completed", second);
+    await tell("async_payment_succeeded", second, "paid");
+    expect(await prisma.payment.findUnique({ where: { id: w.payment.id } })).toMatchObject({ status: "PAID", method: "us_bank_account" });
+    await tell("completed", second);
+    expect(await status()).toBe("PAID");
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
   });
 
   it("lets only admins add, rename and give an owner to a company", async () => {
