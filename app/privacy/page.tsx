@@ -6,7 +6,7 @@ import { DAYS_AFTER_VISIT, DAYS_WITHOUT_VISIT } from "@/lib/visits";
 export const metadata = legalMetadata("Privacy Policy");
 
 const services = [
-  { name: "Stripe", does: "Payments: subscriptions, and rent where paying online is available", gets: "Card and payment details, entered on Stripe's own pages. For subscriptions, the company's name, the owner's email and the number of units. For rent, the tenant's email, the amount, month, property name and unit number." },
+  { name: "Stripe", does: "Payments: subscriptions, and rent where paying online is available", gets: "Card and payment details, entered on Stripe's own pages. For subscriptions, the company's name, the owner's email and the number of units. For rent and other charges, the tenant's email, the amount, the month or the charge's description, property name and unit number." },
   { name: "Resend", does: "Sends our emails", gets: "The recipient's email address and the content of the email" },
   { name: "Vercel", does: "Runs the website and stores maintenance photos", gets: "Everything sent to or from PropManager passes through it, including IP addresses" },
   { name: "Neon", does: "Hosts the database", gets: "All records in PropManager, except photos and card details" },
@@ -40,7 +40,7 @@ export default function PrivacyPage() {
       <Section title="2. What we collect">
         <ul>
           <li><strong>Accounts:</strong> name, email address, role, company, when the account was last used, and sign-in settings. For tenants, also a phone number if one is given.</li>
-          <li><strong>Rental records:</strong> properties and their addresses, units, leases with their dates, rent and security deposit, and rent charges with their status and payment method.</li>
+          <li><strong>Rental records:</strong> properties and their addresses, units, leases with their dates, rent and security deposit, and charges with their status and payment method. For charges other than rent, also a description, and who added or cancelled them.</li>
           <li><strong>Maintenance requests:</strong> the title, description and photo a tenant sends, and the status.</li>
           <li><strong>Contractors:</strong> the name, trade and phone number a manager enters, and if they add them, an email address, license number, the date insurance expires, and notes.</li>
           <li><strong>Repair work:</strong> who handles a request, the time of the visit, whether the contractor confirmed it, the notes and photos a contractor adds, when the job was done, what it cost, and a history of these steps with the name of whoever did them.</li>
@@ -54,7 +54,7 @@ export default function PrivacyPage() {
 
       <Section title="3. What we use it for">
         <p>
-          We use this data to provide PropManager, send the emails it needs (such as sign-in links, rent reminders,
+          We use this data to provide PropManager, send the emails it needs (such as sign-in links, rent reminders, news about charges and payments,
           account notices, and news about repair visits to tenants, contractors and managers), charge for subscriptions, keep accounts secure, give support, and meet legal obligations. We
           don&apos;t sell personal data or use it for advertising.
         </p>
@@ -135,6 +135,7 @@ export default function PrivacyPage() {
             {DAYS_WITHOUT_VISIT} days if no visit is planned. It ends earlier when a newer link is sent or the job goes to
             someone else.
           </li>
+          <li>A cancelled charge is removed from the tenant&apos;s payments, but stays in the lease&apos;s history.</li>
           <li>Sign-up links expire after {SIGNUP_HOURS} hours. Unused sign-ups and expired sign-in counters are cleared by a daily job.</li>
           <li>The history of account changes keeps the email addresses in it, also after an account is deleted.</li>
           <li>Stripe and our other services keep their own records for as long as their policies and the law require.</li>

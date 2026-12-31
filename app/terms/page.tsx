@@ -129,12 +129,12 @@ export default function TermsPage() {
         </p>
         <ul>
           <li>
-            Managers can still see everything, mark rent as paid, end leases, reset a tenant&apos;s password, remove managers,
+            Managers can still see everything, mark rent as paid, cancel unpaid charges, end leases, reset a tenant&apos;s password, remove managers,
             and archive or delete units. Repairs keep working in full: managers can handle maintenance requests, plan visits,
             and add, change and remove contractors.
           </li>
           <li>
-            They can&apos;t add or edit properties, units, tenants or leases, restore archived units, share properties with
+            They can&apos;t add or edit properties, units, tenants or leases, add charges to a lease, restore archived units, share properties with
             other managers, or invite managers.
           </li>
           <li>
