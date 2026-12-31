@@ -2,15 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
-import { DeleteButton } from "@/components/delete-button";
 import { AlertIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
+import { PhoneNumber } from "@/components/phone-number";
 import { PhotoLink } from "@/components/photo-link";
 import { Badge, StatusBadge } from "@/components/status-badge";
 import { WorkHistory } from "@/components/work-history";
+import { formatDateTime } from "@/app/admin/format";
 import { requireManagerFilters } from "@/lib/authz";
 import { listContractors } from "@/lib/contractors";
-import { addressOf } from "@/lib/jobs";
+import { addressOf, getRemovedPhotos } from "@/lib/jobs";
 import { prisma } from "@/lib/prisma";
 import { guessTrade, trades } from "@/lib/trades";
 import { formatVisit, insuranceWarning, jobStatus, toDateInput, toTimeInput, visitOf } from "@/lib/visits";
@@ -41,6 +42,7 @@ export default async function RequestPage({ params, searchParams }: Props) {
     listContractors(mine.companyId),
   ]);
   if (!request) notFound();
+  const removedPhotos = await getRemovedPhotos(mine, { requestId: id });
 
   const { job, unit, tenant } = request;
   const contractor = job?.contractor;
@@ -95,7 +97,7 @@ export default async function RequestPage({ params, searchParams }: Props) {
                 {tenant.user.name}
                 <br />
                 <span className="text-muted">
-                  {tenant.phone ?? "No phone number"} · {tenant.user.email}
+                  {tenant.phone ? <PhoneNumber value={tenant.phone} flag /> : "No phone number"} · {tenant.user.email}
                 </span>
               </Fact>
               <Fact label="Address">{addressOf(unit.property)}</Fact>
@@ -116,11 +118,35 @@ export default async function RequestPage({ params, searchParams }: Props) {
                   {request.jobPhotos.map((p, i) => (
                     <li key={p.id} className="space-y-2">
                       <PhotoLink src={`/api/job-photos/${p.id}`} alt={`Photo ${i + 1} from the contractor`} />
-                      <DeleteButton action={deleteJobPhoto.bind(null, p.id)} label="Remove" confirmMessage="Remove this photo for good?" />
+                      <ActionButton
+                        action={deleteJobPhoto.bind(null, p.id)}
+                        label="Remove"
+                        variant="danger"
+                        confirmMessage="Are you sure you want to remove this photo? The company's owner can still see it."
+                      />
                     </li>
                   ))}
                 </ul>
               )}
+            </section>
+          )}
+
+          {removedPhotos.length > 0 && (
+            <section className="card space-y-4">
+              <div>
+                <h2 className="section-title">Removed photos</h2>
+                <p className="text-xs text-muted">Only you, as the company&apos;s owner, can see these.</p>
+              </div>
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {removedPhotos.map((p, i) => (
+                  <li key={p.id} className="space-y-2">
+                    <PhotoLink src={`/api/job-photos/${p.id}`} alt={`Removed photo ${i + 1}`} />
+                    <p className="text-xs break-words text-muted">
+                      Removed by {p.removedByName}, {formatDateTime(p.removedAt)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 
@@ -142,13 +168,16 @@ export default async function RequestPage({ params, searchParams }: Props) {
                     </Link>
                     , {trades[contractor.trade]}
                     <br />
-                    <span className="text-muted">{[contractor.phone, contractor.email].filter(Boolean).join(" · ")}</span>
+                    <span className="text-muted">
+                      <PhoneNumber value={contractor.phone} flag={!contractor.removedAt} />
+                      {contractor.email && ` · ${contractor.email}`}
+                    </span>
                   </p>
                 ) : (
                   <p>{completed && !job ? "Not recorded" : "Handled in-house"}</p>
                 )}
                 {visit && <p>{formatVisit(visit)}</p>}
-                {contractor && visit && <Badge tone={job?.confirmedAt ? "success" : "warning"}>{job?.confirmedAt ? "Confirmed by the contractor" : "Not confirmed yet"}</Badge>}
+                {contractor && visit && <Badge tone={job?.confirmedAt || completed ? "success" : "warning"}>{job?.confirmedAt ? "Confirmed by the contractor" : completed ? "Completed" : "Not confirmed yet"}</Badge>}
                 {warning && (
                   <p className="alert border-warning/30 bg-warning-soft text-warning">
                     <AlertIcon className="mt-0.5 size-4 shrink-0" />

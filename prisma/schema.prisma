@@ -472,20 +472,21 @@ model Payment {
 }
 
 model MaintenanceRequest {
-  id          String        @id @default(cuid())
-  unitId      String
-  unit        Unit          @relation(fields: [unitId], references: [id])
-  tenantId    String
-  tenant      Tenant        @relation(fields: [tenantId], references: [id])
-  title       String
-  description String
-  photoUrl    String?
-  status      RequestStatus @default(OPEN)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  job         Job?
-  jobPhotos   JobPhoto[]
-  workEvents  WorkEvent[]
+  id            String            @id @default(cuid())
+  unitId        String
+  unit          Unit              @relation(fields: [unitId], references: [id])
+  tenantId      String
+  tenant        Tenant            @relation(fields: [tenantId], references: [id])
+  title         String
+  description   String
+  photoUrl      String?
+  status        RequestStatus     @default(OPEN)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  job           Job?
+  jobPhotos     JobPhoto[]
+  removedPhotos RemovedJobPhoto[]
+  workEvents    WorkEvent[]
 
   @@index([status])
 }
@@ -505,20 +506,21 @@ enum Trade {
 // Someone a company hires for repairs. Has no account. One with past jobs is
 // only marked as removed, so those jobs keep the name.
 model Contractor {
-  id                 String      @id @default(cuid())
+  id                 String            @id @default(cuid())
   companyId          String
-  company            Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company            Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name               String
   trade              Trade
   phone              String
   email              String?
   notes              String?
   licenseNumber      String?
-  insuranceExpiresAt DateTime?   @db.Date // the last day it is valid
+  insuranceExpiresAt DateTime?         @db.Date // the last day it is valid
   removedAt          DateTime?
-  createdAt          DateTime    @default(now())
+  createdAt          DateTime          @default(now())
   jobs               Job[]
   photos             JobPhoto[]
+  removedPhotos      RemovedJobPhoto[]
   events             WorkEvent[]
 
   @@index([companyId])
@@ -556,6 +558,22 @@ model JobPhoto {
   contractor   Contractor?        @relation(fields: [contractorId], references: [id], onDelete: SetNull)
   url          String
   createdAt    DateTime           @default(now())
+
+  @@index([requestId])
+}
+
+// A contractor's photo that a manager removed, moved here with its old id. Only
+// the company's owner can still see it.
+model RemovedJobPhoto {
+  id            String             @id
+  requestId     String
+  request       MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  contractorId  String?
+  contractor    Contractor?        @relation(fields: [contractorId], references: [id], onDelete: SetNull)
+  url           String
+  createdAt     DateTime
+  removedAt     DateTime           @default(now())
+  removedByName String // copied in; the history has the rest
 
   @@index([requestId])
 }

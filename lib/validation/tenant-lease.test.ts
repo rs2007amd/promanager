@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateTempPassword } from "../passwords";
+import { PHONE_ERROR } from "../phone";
 import { dueDateFor, firstChargeMonth } from "../leases";
 import { leaseSchema, tenantSchema } from "./tenant-lease";
 
@@ -15,6 +16,13 @@ describe("tenantSchema", () => {
       expect(result.data.email).toBe("pat@example.com");
       expect(result.data.phone).toBeNull();
     }
+  });
+
+  it("stores a phone in one format and rejects what isn't one", () => {
+    const parse = (phone: string) => tenantSchema.safeParse({ name: "Pat Doe", email: "pat@example.com", phone });
+    expect(parse("614.555.1234").data?.phone).toBe("+16145551234");
+    expect(parse("   ").data?.phone).toBeNull();
+    expect(parse("Miller").error?.issues).toMatchObject([{ path: ["phone"], message: PHONE_ERROR }]);
   });
 
   it("rejects an invalid email", () => {
