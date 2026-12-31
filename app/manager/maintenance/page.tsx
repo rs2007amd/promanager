@@ -36,7 +36,7 @@ export default async function ManagerMaintenance() {
           <p>Requests that tenants submit will appear here.</p>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table className="table">
             <thead>
               <tr>
@@ -64,16 +64,16 @@ export default async function ManagerMaintenance() {
                       {r.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })}
                     </div>
                   </td>
-                  <td>{r.tenant.user.name}</td>
-                  <td className="text-muted">
+                  <td data-label="Tenant">{r.tenant.user.name}</td>
+                  <td data-label="Property / Unit" className="text-muted">
                     {r.unit.property.name}, {r.unit.unitNumber}
                   </td>
-                  <td>
+                  <td data-label="Handled by">
                     {status === "OPEN" || (status === "COMPLETED" && !job) ? <span className="text-muted">—</span> : job?.contractor?.name ?? "In-house"}
                     {visit && <div className="mt-1 text-xs text-muted">{formatVisit(visit)}</div>}
                     {status === "SCHEDULED" && job?.contractor && <div className="text-xs text-muted">{job.confirmedAt ? "Confirmed" : "Not confirmed yet"}</div>}
                   </td>
-                  <td>
+                  <td data-label="Photo">
                     {r.photoUrl ? (
                       <a
                         href={`/api/photos/${r.id}`}
@@ -87,8 +87,8 @@ export default async function ManagerMaintenance() {
                       <span className="text-muted">—</span>
                     )}
                   </td>
-                  <td>
-                    <div className="flex flex-col items-start gap-1.5">
+                  <td data-label="Status">
+                    <div className="flex flex-col items-end gap-1.5 md:items-start">
                       <StatusBadge status={status} />
                       {status === "COMPLETED" && job?.doneAt && job.cost === null && <Badge tone="warning">Cost needed</Badge>}
                     </div>

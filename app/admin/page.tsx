@@ -99,7 +99,7 @@ export default async function AccountsPage({
       {users.length === 0 ? (
         <div className="empty">No accounts match.</div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table className="table">
             <thead>
               <tr>
@@ -119,14 +119,14 @@ export default async function AccountsPage({
                       <span className="block truncate text-xs text-muted">{u.email}</span>
                     </Link>
                   </td>
-                  <td>
+                  <td data-label="Role">
                     <Badge tone={u.role === "TENANT" ? "neutral" : "brand"}>{roleLabels[u.role]}</Badge>
                   </td>
-                  <td className="text-muted">{u.company?.name ?? "—"}</td>
-                  <td>
+                  <td data-label="Company" className="text-muted">{u.company?.name ?? "—"}</td>
+                  <td data-label="Status">
                     <StatusBadge status={removed.has(u.id) ? "REMOVED" : u.accountState?.disabledAt ? "DISABLED" : "ACTIVE"} />
                   </td>
-                  <td className="whitespace-nowrap text-muted">{formatLastActive(u.accountState?.lastActiveAt)}</td>
+                  <td data-label="Last active" className="whitespace-nowrap text-muted">{formatLastActive(u.accountState?.lastActiveAt)}</td>
                 </tr>
               ))}
             </tbody>

@@ -150,7 +150,8 @@ body {
 
   /* Tables */
   .table-wrap {
-    @apply overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm;
+    /* relative, or the hidden text in a header makes the whole page scroll */
+    @apply relative overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm;
   }
   .table {
     @apply w-full text-left text-sm;
@@ -166,6 +167,46 @@ body {
   }
   .table tbody tr {
     @apply transition-colors hover:bg-surface-muted/50;
+  }
+
+  /* On a phone each row is a card: the first cell is its title, the others have
+     their data-label in front, and one without a label holds the buttons */
+  @media (width < 48rem) {
+    .table-cards {
+      @apply overflow-visible rounded-none border-0 bg-transparent shadow-none;
+    }
+    .table-cards .table {
+      /* over Tailwind's own "table" class */
+      @apply block!;
+    }
+    .table-cards :is(tbody, tr) {
+      @apply block;
+    }
+    .table-cards thead {
+      @apply hidden;
+    }
+    .table-cards tbody {
+      @apply space-y-3;
+    }
+    .table-cards tr {
+      @apply space-y-2 rounded-2xl border border-line bg-surface p-4 shadow-sm;
+    }
+    .table-cards td {
+      @apply flow-root max-w-none border-0 p-0 text-left wrap-anywhere;
+    }
+    .table-cards td[data-label] {
+      @apply text-right;
+    }
+    .table-cards td[data-label]::before {
+      content: attr(data-label);
+      @apply float-left mr-4 font-normal text-muted;
+    }
+    .table-cards td:not(:first-child, [data-label]) {
+      @apply pt-1;
+    }
+    .table-cards td:empty {
+      @apply hidden;
+    }
   }
 
   /* Empty states */

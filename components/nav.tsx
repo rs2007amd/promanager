@@ -24,11 +24,11 @@ export function Nav({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center gap-x-3 px-4 py-3 sm:px-6 xl:gap-x-6">
+      <div className="mx-auto flex max-w-6xl items-center gap-x-3 px-4 py-3 sm:px-6">
         <MobileMenu links={links} />
 
-        <Link href={links[0]?.href ?? "/"} className="flex items-center gap-2.5">
-          <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+        <Link href={links[0]?.href ?? "/"} className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
             <LogoIcon className="size-4.5" />
           </span>
           <span className="min-w-0 leading-tight">
@@ -50,11 +50,11 @@ export function Nav({
             "use server";
             await signOut({ redirectTo: "/login" });
           }}
-          className="ml-auto flex items-center gap-3"
+          className="ml-auto flex shrink-999 items-center gap-3"
         >
           {userName && (
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+            <div className="flex items-center gap-2">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
                 {initials(userName)}
               </span>
               <div className="hidden leading-tight xl:block">

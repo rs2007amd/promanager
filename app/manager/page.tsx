@@ -68,7 +68,7 @@ export default async function ManagerDashboard() {
             <p>Every tenant is paid up. Nice work.</p>
           </div>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap table-cards">
             <table className="table">
               <thead>
                 <tr>
@@ -84,19 +84,19 @@ export default async function ManagerDashboard() {
                 {stats.overduePayments.map((p) => (
                   <tr key={p.id}>
                     <td className="font-medium">{p.lease.tenant.user.name}</td>
-                    <td className="text-muted">
+                    <td data-label="Property / Unit" className="text-muted">
                       {p.lease.unit.property.name}, {p.lease.unit.unitNumber}
                     </td>
-                    <td>
+                    <td data-label="Month">
                       {p.periodMonth.toLocaleString("en-US", {
                         month: "short",
                         year: "numeric",
                         timeZone: "UTC",
                       })}
                     </td>
-                    <td className="font-medium tabular-nums">${Number(p.amount).toLocaleString()}</td>
-                    <td className="text-muted">{p.dueDate.toLocaleDateString("en-US", { timeZone: "UTC" })}</td>
-                    <td>
+                    <td data-label="Amount" className="font-medium tabular-nums">${Number(p.amount).toLocaleString()}</td>
+                    <td data-label="Due" className="text-muted">{p.dueDate.toLocaleDateString("en-US", { timeZone: "UTC" })}</td>
+                    <td data-label="Status">
                       <StatusBadge status="OVERDUE" />
                     </td>
                   </tr>

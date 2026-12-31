@@ -44,7 +44,7 @@ export default async function TenantsPage() {
           <p>Add a tenant to create their login and assign a lease.</p>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table className="table">
             <thead>
               <tr>
@@ -74,8 +74,8 @@ export default async function TenantsPage() {
                         </span>
                       </Link>
                     </td>
-                    <td className="text-muted">{t.phone ?? "—"}</td>
-                    <td>
+                    <td data-label="Phone" className="text-muted">{t.phone ?? "—"}</td>
+                    <td data-label="Current unit">
                       {lease ? (
                         `${lease.unit.property.name}, ${lease.unit.unitNumber}`
                       ) : (
