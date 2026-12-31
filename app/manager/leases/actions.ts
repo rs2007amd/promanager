@@ -173,8 +173,9 @@ export async function markPaymentPaid(
 
   // If the tenant has a Stripe Checkout page open for this charge, close it
   // first so they can't also pay online. Charges with no Checkout session
-  // (always the case before Stripe is set up) skip this.
-  if (payment.stripeSessionId) {
+  // (always the case before Stripe is set up) skip this, and so do FAILED ones:
+  // their page expired or its bank payment failed, so it can't take money.
+  if (payment.stripeSessionId && payment.status !== "FAILED") {
     let checkout: "closed" | "completed";
     try {
       checkout = await closeCheckoutSession(getStripe(), payment.stripeSessionId);

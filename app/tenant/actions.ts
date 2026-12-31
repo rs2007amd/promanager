@@ -9,7 +9,14 @@ import { closeCheckoutSession, getStripe } from "@/lib/stripe";
 export async function createRentCheckout(paymentId: string) {
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
-    include: { lease: { include: { unit: { include: { property: { include: { company: true } } } } } } },
+    include: {
+      lease: {
+        include: {
+          unit: { include: { property: { include: { company: true } } } },
+          tenant: { select: { user: { select: { email: true } } } },
+        },
+      },
+    },
   });
   if (!payment) throw new Error("Charge not found");
 
@@ -26,7 +33,9 @@ export async function createRentCheckout(paymentId: string) {
 
   // Close the previous Checkout page first, so only one page can ever take
   // money for this charge. If it was already paid there, stop here.
-  if (payment.stripeSessionId) {
+  // FAILED means Stripe told us that page expired or its bank payment failed.
+  // Stripe calls a page with a failed bank payment "complete", so don't ask.
+  if (payment.stripeSessionId && payment.status !== "FAILED") {
     const previous = await closeCheckoutSession(stripe, payment.stripeSessionId);
     if (previous === "completed") {
       throw new Error(
@@ -43,6 +52,11 @@ export async function createRentCheckout(paymentId: string) {
 
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
+    // Only shows the ones that are also turned on in the Stripe Dashboard
+    allowed_payment_method_types: ["card", "us_bank_account"],
+    wallet_options: { link: { display: "never" } },
+    // The tenant's, also when a manager opens the page
+    customer_email: payment.lease.tenant.user.email,
     line_items: [
       {
         quantity: 1,
