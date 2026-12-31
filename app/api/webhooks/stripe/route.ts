@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
+import { tellPaymentFailed } from "@/lib/failed-payment";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
 import { handleCheckoutPaid } from "@/lib/stripe-webhook";
@@ -55,10 +56,12 @@ export async function POST(req: Request) {
       const session = event.data.object as Stripe.Checkout.Session;
       // Only the charge's current session counts. Older sessions, closed when
       // the tenant opened a new one, are ignored.
-      await prisma.payment.updateMany({
+      const failed = await prisma.payment.updateMany({
         where: { stripeSessionId: session.id, status: { in: ["PENDING", "PROCESSING"] } },
         data: { status: "FAILED" },
       });
+      // Once, also if Stripe repeats this. Not for a page that was just left.
+      if (failed.count > 0 && event.type === "checkout.session.async_payment_failed") await tellPaymentFailed(session.id);
       break;
     }
   }
