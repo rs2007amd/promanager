@@ -6,7 +6,7 @@ import { DAYS_AFTER_VISIT, DAYS_WITHOUT_VISIT } from "@/lib/visits";
 export const metadata = legalMetadata("Privacy Policy");
 
 const services = [
-  { name: "Stripe", does: "Payments: subscriptions, and rent where paying online is available", gets: "Card and payment details, entered on Stripe's own pages. For subscriptions, the company's name, the owner's email and the number of units. For rent, the amount, month, property name and unit number." },
+  { name: "Stripe", does: "Payments: subscriptions, and rent where paying online is available", gets: "Card and payment details, entered on Stripe's own pages. For subscriptions, the company's name, the owner's email and the number of units. For rent, the tenant's email, the amount, month, property name and unit number." },
   { name: "Resend", does: "Sends our emails", gets: "The recipient's email address and the content of the email" },
   { name: "Vercel", does: "Runs the website and stores maintenance photos", gets: "Everything sent to or from PropManager passes through it, including IP addresses" },
   { name: "Neon", does: "Hosts the database", gets: "All records in PropManager, except photos and card details" },
