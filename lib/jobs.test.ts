@@ -16,6 +16,7 @@ import TenantMaintenance from "@/app/tenant/maintenance/page";
 import { managersOn } from "./jobs";
 import { hashLoginToken } from "./login-link";
 import { MAX_PHOTO_BYTES } from "./photos";
+import { PHONE_ERROR } from "./phone";
 import { prisma } from "./prisma";
 import { toDateInput } from "./visits";
 
@@ -490,8 +491,28 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
     const page = async (id: string) => renderToStaticMarkup(await ContractorPage({ params: Promise.resolve({ id }) }));
     expect(await page(added.id)).toContain("Insurance expired");
 
-    await updateContractor(added.id, {}, form({ ...details, name: "New One", phone: "1234567", insuranceExpiresAt: inDays(300) }));
+    await updateContractor(added.id, {}, form({ ...details, name: "New One", phone: "(334) 555-0177", insuranceExpiresAt: inDays(300) }));
     expect(await prisma.workEvent.findFirst({ where: { contractorId: added.id, action: "CONTRACTOR_CHANGED" } })).toMatchObject({ detail: "New One: phone, insurance date" });
+    expect(await prisma.contractor.findUnique({ where: { id: added.id } })).toMatchObject({ phone: "+13345550177" });
+
+    // The server refuses what isn't a phone number, whatever the browser let through
+    const bad = form({ ...details, name: "New One", phone: "Miller" });
+    const refused = { fieldErrors: { phone: [PHONE_ERROR] }, values: { phone: "Miller" } };
+    expect(await updateContractor(added.id, {}, bad)).toMatchObject(refused);
+    expect(await createContractor(null, {}, bad)).toMatchObject(refused);
+    expect(await prisma.contractor.findUnique({ where: { id: added.id } })).toMatchObject({ phone: "+13345550177" });
+
+    // One saved before this was checked is shown and flagged, until it's fixed
+    const list = async () => renderToStaticMarkup(await ContractorsPage({ searchParams: Promise.resolve({ q: "New One" }) }));
+    await prisma.contractor.update({ where: { id: added.id }, data: { phone: "Miller" } });
+    expect(await list()).toMatch(/Miller.*Fix number/);
+    expect(await list()).not.toContain("tel:Miller");
+    expect(await page(added.id)).toContain("The saved number isn&#x27;t valid.");
+    await updateContractor(added.id, {}, form({ ...details, name: "New One", phone: "334.555.0177" }));
+    expect(await list()).toContain('href="tel:+13345550177"');
+    expect(await list()).toContain("(334) 555-0177");
+    expect(await list()).not.toContain("Fix number");
+    expect(await page(added.id)).not.toContain("The saved number");
 
     expect(await deleteContractor(b.contractor.id, {})).toMatchObject({ error: expect.stringContaining("open jobs") });
     for (const r of await prisma.maintenanceRequest.findMany({ where: { job: { contractorId: b.contractor.id }, status: "IN_PROGRESS" } })) await completeRequest(r.id, {}, form({}));

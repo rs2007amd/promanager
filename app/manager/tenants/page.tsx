@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PlusIcon, UsersIcon } from "@/components/icons";
 import { LockedLink } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
+import { PhoneNumber } from "@/components/phone-number";
 import { Badge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
 import { isReadOnly } from "@/lib/plans";
@@ -74,7 +75,7 @@ export default async function TenantsPage() {
                         </span>
                       </Link>
                     </td>
-                    <td data-label="Phone" className="text-muted">{t.phone ?? "—"}</td>
+                    <td data-label="Phone" className="text-muted">{t.phone ? <PhoneNumber value={t.phone} flag /> : "—"}</td>
                     <td data-label="Current unit">
                       {lease ? (
                         `${lease.unit.property.name}, ${lease.unit.unitNumber}`

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { FormField } from "@/components/form-field";
 import { FormMessage, SubmitButton } from "@/components/form-status";
+import { PhoneField } from "@/components/phone-field";
 import type { FormState } from "@/lib/form-state";
 import { tradeOptions } from "@/lib/trades";
 
@@ -25,7 +26,7 @@ export function ContractorForm({
         <FormField label="Name" {...field("name")} />
         {/* A select only takes a new default when it is made again */}
         <FormField key={field("trade").defaultValue} label="Trade" options={tradeOptions} {...field("trade")} />
-        <FormField label="Phone" type="tel" {...field("phone")} />
+        <PhoneField saved={defaults?.phone} typed={state.values?.phone} errors={state.fieldErrors?.phone} />
         <FormField label="Email" type="email" required={false} hint="Needed to send them a link to a job" {...field("email")} />
         <FormField label="License number" required={false} {...field("licenseNumber")} />
         <FormField label="Insurance expires" type="date" required={false} {...field("insuranceExpiresAt")} />

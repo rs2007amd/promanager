@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { FormField } from "@/components/form-field";
 import { FormMessage, SubmitButton } from "@/components/form-status";
+import { PhoneField } from "@/components/phone-field";
 import type { FormState } from "@/lib/form-state";
 
 export function TenantForm({
@@ -23,7 +24,7 @@ export function TenantForm({
       <FormField label="Full name" name="name" defaultValue={value("name")} errors={errors("name")} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField label="Email" name="email" type="email" defaultValue={value("email")} errors={errors("email")} />
-        <FormField label="Phone" name="phone" type="tel" required={false} defaultValue={value("phone")} errors={errors("phone")} />
+        <PhoneField saved={defaults?.phone} typed={state.values?.phone} errors={errors("phone")} required={false} />
       </div>
       <FormMessage
         error={state.error}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalPhone } from "./phone";
 
 const number = (min: number, max: number) =>
   z
@@ -22,11 +23,7 @@ export const tenantSchema = z.object({
     .trim()
     .toLowerCase()
     .pipe(z.email("Enter a valid email address")),
-  phone: z
-    .string()
-    .trim()
-    .max(30, "Too long")
-    .transform((v) => (v === "" ? null : v)),
+  phone: optionalPhone,
 });
 
 export const managerSchema = tenantSchema.pick({ name: true, email: true });

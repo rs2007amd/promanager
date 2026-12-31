@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ActionButton } from "@/components/action-button";
 import { LogoIcon } from "@/components/icons";
+import { PhoneNumber } from "@/components/phone-number";
 import { PhotoLink } from "@/components/photo-link";
 import { Badge } from "@/components/status-badge";
 import { addressOf, getOwnWork, openJob } from "@/lib/jobs";
@@ -86,9 +87,7 @@ export default async function JobPage({ searchParams }: { searchParams: Promise<
               {tenant.phone ? (
                 <>
                   {", "}
-                  <a href={`tel:${tenant.phone}`} className="link">
-                    {tenant.phone}
-                  </a>
+                  <PhoneNumber value={tenant.phone} />
                 </>
               ) : (
                 <span className="text-muted"> (no phone number)</span>
