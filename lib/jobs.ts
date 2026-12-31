@@ -179,7 +179,7 @@ export async function completeJob(mine: ManagerFilters, actor: Actor, requestId:
     const before = request.job?.cost;
     if (cost !== null && (before == null || Number(before) !== cost)) {
       await tx.job.upsert({ where: { requestId }, create: { requestId, cost }, update: { cost } });
-      await recordWork(tx, "COST_SET", { ...event, detail: money(cost) });
+      await recordWork(tx, "COST_SET", { ...event, detail: before == null ? money(cost) : `${money(Number(before))} to ${money(cost)}` });
     }
     return "ok";
   });
@@ -201,18 +201,30 @@ export async function reopenJob(mine: ManagerFilters, actor: Actor, requestId: s
   });
 }
 
+// Hidden, not deleted: the owner can still see it. Before the migration has run
+// this fails and the photo stays.
 export async function removeJobPhoto(mine: ManagerFilters, actor: Actor, photoId: string): Promise<{ requestId: string } | null> {
-  const photo = await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const found = await tx.jobPhoto.findFirst({ where: { id: photoId, request: mine.request } });
     if (!found || (await tx.jobPhoto.deleteMany({ where: { id: photoId } })).count === 0) return null;
     const { requestId, contractorId } = found;
+    await tx.removedJobPhoto.create({ data: { ...found, removedByName: actor.name } });
     await recordWork(tx, "PHOTO_REMOVED", { companyId: mine.companyId, requestId, contractorId, actorId: actor.id, actorName: actor.name });
-    return found;
+    return { requestId };
   });
-  if (!photo) return null;
-  // Nobody can open it any more, also if the file itself is left behind
-  await deletePhoto(photo.url).catch((error) => console.error("A removed photo's file could not be deleted", photo.id, error));
-  return { requestId: photo.requestId };
+}
+
+// Empty for everyone but the company's owner
+export async function getRemovedPhotos(mine: ManagerFilters, where: { id: string } | { requestId: string }) {
+  try {
+    return await prisma.removedJobPhoto.findMany({
+      where: { ...where, request: { AND: [mine.request, { unit: { property: { company: { ownerId: mine.userId } } } }] } },
+      orderBy: { removedAt: "asc" },
+    });
+  } catch (error) {
+    if (tablesMissing(error)) return [];
+    throw error;
+  }
 }
 
 /* ---------- For the contractor's link ---------- */

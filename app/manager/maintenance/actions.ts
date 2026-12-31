@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireManager, requireManagerFilters } from "@/lib/authz";
 import type { FormState } from "@/lib/form-state";
 import { JOB_MAIL_LIMIT, assignJob, completeJob, removeJobPhoto, reopenJob, resendLink } from "@/lib/jobs";
+import { tablesMissing } from "@/lib/property-access";
 import { takeAttempt } from "@/lib/rate-limit";
 import { readVisit } from "@/lib/visits";
 
@@ -86,8 +87,13 @@ export async function reopenRequest(id: string, _prev: FormState): Promise<FormS
 
 export async function deleteJobPhoto(photoId: string, _prev: FormState): Promise<FormState> {
   const { mine, actor } = await who();
-  const removed = await removeJobPhoto(mine, actor, String(photoId));
-  if (!removed) return { error: "Photo not found." };
-  refresh(removed.requestId);
-  return { ok: true };
+  try {
+    const removed = await removeJobPhoto(mine, actor, String(photoId));
+    if (!removed) return { error: "Photo not found." };
+    refresh(removed.requestId);
+    return { ok: true };
+  } catch (error) {
+    if (tablesMissing(error)) return { error: "Photos can't be removed right now. Try again in a few minutes." };
+    throw error;
+  }
 }
