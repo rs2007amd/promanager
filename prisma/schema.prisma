@@ -205,7 +205,6 @@ model User {
   companiesOwned    Company[]          @relation("CompanyOwner")
   invitationsSent   Invitation[]
   removedManager    RemovedManager?
-  addedCharges      OneOffCharge[]
 
   @@index([companyId])
 }
@@ -437,18 +436,19 @@ model Tenant {
 }
 
 model Lease {
-  id              String      @id @default(cuid())
+  id              String         @id @default(cuid())
   tenantId        String
-  tenant          Tenant      @relation(fields: [tenantId], references: [id])
+  tenant          Tenant         @relation(fields: [tenantId], references: [id])
   unitId          String
-  unit            Unit        @relation(fields: [unitId], references: [id])
+  unit            Unit           @relation(fields: [unitId], references: [id])
   startDate       DateTime
   endDate         DateTime
-  rentAmount      Decimal     @db.Decimal(10, 2)
-  securityDeposit Decimal     @db.Decimal(10, 2)
-  dueDay          Int         @default(1) // keep between 1 and 28
-  status          LeaseStatus @default(PENDING)
+  rentAmount      Decimal        @db.Decimal(10, 2)
+  securityDeposit Decimal        @db.Decimal(10, 2)
+  dueDay          Int            @default(1) // keep between 1 and 28
+  status          LeaseStatus    @default(PENDING)
   payments        Payment[]
+  oneOffCharges   OneOffCharge[]
 
   @@index([tenantId])
   @@index([unitId, status])
@@ -473,19 +473,26 @@ model Payment {
   @@index([status, dueDate])
 }
 
-// What a charge that isn't a month's rent is for, and who added it: the lease's
-// history is made from these. A table of its own, so the app keeps working
-// while this migration is still being applied.
+// A charge that isn't a month's rent: what it is for and who added or cancelled
+// it. The lease's history is made from these. Cancelling deletes the payment, so
+// nothing can count it or take money for it, and leaves this. A table of its own,
+// so the app keeps working while this migration is still being applied.
 model OneOffCharge {
-  paymentId   String   @id
-  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  description String
-  addedById   String?
-  addedBy     User?    @relation(fields: [addedById], references: [id], onDelete: SetNull)
-  addedByName String // copied in, for when the account is gone
-  createdAt   DateTime @default(now())
+  id              String    @id @default(cuid())
+  leaseId         String
+  lease           Lease     @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  paymentId       String?   @unique // none once cancelled
+  payment         Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  description     String
+  amount          Decimal   @db.Decimal(10, 2)
+  dueDate         DateTime
+  addedByName     String
+  createdAt       DateTime  @default(now())
+  cancelledAt     DateTime?
+  cancelledByName String?
+  cancelEmailed   Boolean   @default(false) // whether the tenant was told
 
-  @@index([addedById])
+  @@index([leaseId])
 }
 
 model MaintenanceRequest {

@@ -26,7 +26,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("./email", () => ({ sendEmail: async () => ({ sent: true }) }));
 vi.mock("./billing-stripe", () => ({ billingReady: () => true, getBilling: () => null }));
 vi.mock("./stripe", () => ({
-  closeCheckoutSession: vi.fn(),
+  closeCheckoutSession: async () => "closed",
   getStripe: () => ({ checkout: { sessions: { create: async () => ({ id: `cs_${randomUUID()}`, url: "https://pay.test" }) } } }),
 }));
 
@@ -36,7 +36,7 @@ const ALLOWED = [
   // Getting down to 3 units
   "deleteProperty", "deleteUnit", "archive", "endLease", "deleteTenant",
   // Tenants notice no difference
-  "markPaymentPaid", "resetTenantPassword",
+  "markPaymentPaid", "cancelCharge", "resetTenantPassword",
   // Repairs, including finding someone to do them
   "createContractor", "updateContractor", "deleteContractor", "assignRequest", "sendLinkAgain", "completeRequest", "reopenRequest", "deleteJobPhoto",
   // Keeping people out, and paying
@@ -167,6 +167,9 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
     await expect(contractors.deleteContractor(contractorId, {})).rejects.toThrow("redirect");
     expect(await prisma.maintenanceRequest.findUnique({ where: { id: w.request.id } })).toMatchObject({ status: "RESOLVED" });
     expect(await leases.markPaymentPaid(w.payment.id, {}, form({ method: "cash" }))).toEqual({ ok: true });
+    const due = new Date();
+    const oneOff = await prisma.payment.create({ data: { leaseId: w.lease.id, amount: 75, dueDate: due, oneOff: { create: { leaseId: w.lease.id, description: "Lock change", amount: 75, dueDate: due, addedByName: "Pat" } } } });
+    expect(await leases.cancelCharge(oneOff.id, {})).toEqual({ ok: true });
     expect(await tenants.resetTenantPassword(w.tenant.tenant!.id, {})).toHaveProperty("message");
     expect(await team.cancelInvite(w.company.id, w.invitation.id, {})).toEqual({ ok: true });
     expect(await team.removeTeamManager(w.company.id, w.manager.id, {})).toEqual({ ok: true });

@@ -11,11 +11,13 @@ export function ActionButton({
   label,
   confirmMessage,
   variant = "secondary",
+  size,
 }: {
   action: (prev: FormState) => Promise<FormState>;
   label: string;
   confirmMessage?: string;
   variant?: "primary" | "secondary" | "danger";
+  size?: "sm";
 }) {
   const [state, formAction, pending] = useActionState(action, {});
 
@@ -25,7 +27,7 @@ export function ActionButton({
         pending={pending}
         label={label}
         pendingLabel="Working..."
-        className={`btn btn-${variant}`}
+        className={`btn btn-${variant}${size ? ` btn-${size}` : ""}`}
         onClick={(e) => {
           if (confirmMessage && !confirm(confirmMessage)) e.preventDefault();
         }}

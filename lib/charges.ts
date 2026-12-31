@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { tablesMissing } from "./property-access";
 
 // A charge is a month's rent, or a one-off one without a month (OneOffCharge)
 
@@ -13,10 +14,41 @@ export function money(amount: number): string {
 export async function nameCharges(charges: { id: string; periodMonth: Date | null }[]): Promise<Map<string, string>> {
   const oneOff = charges.filter((c) => !c.periodMonth).map((c) => c.id);
   const rows = oneOff.length ? await prisma.oneOffCharge.findMany({ where: { paymentId: { in: oneOff } }, select: { paymentId: true, description: true } }) : [];
-  const names = new Map(rows.map((r) => [r.paymentId, r.description]));
+  const names = new Map(rows.map((r) => [r.paymentId!, r.description]));
   for (const { id, periodMonth } of charges) {
     if (periodMonth) names.set(id, periodMonth.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }));
     else if (!names.has(id)) names.set(id, "Other charge");
   }
   return names;
+}
+
+export type ChargeEvent = { key: string; at: Date; who: string; what: string; warning?: string };
+
+// Who added and cancelled which one-off charge on a lease, newest first. Empty
+// before the migration has run.
+export async function getChargeHistory(leaseId: string): Promise<ChargeEvent[]> {
+  try {
+    const rows = await prisma.oneOffCharge.findMany({ where: { leaseId } });
+    return rows
+      .flatMap((r): ChargeEvent[] => {
+        const charge = `${r.description}, ${money(Number(r.amount))}`;
+        const due = r.dueDate.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
+        const added = { key: r.id, at: r.createdAt, who: r.addedByName, what: `added a charge: ${charge}, due ${due}` };
+        if (!r.cancelledAt) return [added];
+        return [
+          added,
+          {
+            key: `${r.id}-cancelled`,
+            at: r.cancelledAt,
+            who: r.cancelledByName ?? "A manager",
+            what: `cancelled the charge: ${charge}`,
+            warning: r.cancelEmailed ? undefined : "We couldn't email the tenant about this, so please tell them.",
+          },
+        ];
+      })
+      .sort((x, y) => y.at.getTime() - x.at.getTime());
+  } catch (error) {
+    if (tablesMissing(error)) return [];
+    throw error;
+  }
 }

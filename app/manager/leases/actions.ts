@@ -4,15 +4,20 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { refuseReadOnly, requireManager, requireManagerFilters } from "@/lib/authz";
+import { tellTenantAboutCharge } from "@/lib/charge-email";
 import { money } from "@/lib/charges";
 import { monthStart } from "@/lib/dates";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { firstCharge } from "@/lib/leases";
 import { getArchivedUnits, getPlan } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
+import { takeAttempt, type Limit } from "@/lib/rate-limit";
 import { closeCheckoutSession, getStripe } from "@/lib/stripe";
 import type { FormState } from "@/lib/form-state";
 import { PAYMENT_METHODS, chargeSchema, leaseSchema } from "@/lib/validation/tenant-lease";
+
+// Adding a charge sends an email, so one lease can't be used to fill a mailbox
+const CHARGE_MAIL_LIMIT: Limit = { name: "charge-mail", max: 20, windowMinutes: 60 };
 
 function toValues(formData: FormData) {
   const values: Record<string, string> = {};
@@ -173,10 +178,11 @@ export async function addCharge(leaseId: string, _prev: FormState, formData: For
 
   const lease = await prisma.lease.findUnique({ where: { ...mine.lease, id: leaseId }, select: { id: true } });
   if (!lease) return { error: "Lease not found.", values };
+  if (!(await takeAttempt(CHARGE_MAIL_LIMIT, lease.id))) return { error: "Too many new charges on this lease. Try again in an hour.", values };
 
   try {
     await prisma.payment.create({
-      data: { leaseId: lease.id, amount, dueDate, oneOff: { create: { description, addedById: user.id, addedByName: user.name ?? "A manager" } } },
+      data: { leaseId: lease.id, amount, dueDate, oneOff: { create: { leaseId: lease.id, description, amount, dueDate, addedByName: user.name ?? "A manager" } } },
     });
   } catch (error) {
     // The minutes before the migration has run: a month is still required
@@ -186,8 +192,66 @@ export async function addCharge(leaseId: string, _prev: FormState, formData: For
     throw error;
   }
 
+  const told = await tellTenantAboutCharge("added", lease.id, parsed.data);
   refresh(lease.id);
-  return { ok: true, message: `Added: ${description}, ${money(amount)}.` };
+  return { ok: true, message: `Added: ${description}, ${money(amount)}. ${told ? "We emailed the tenant." : "We couldn't email the tenant, so please tell them."}` };
+}
+
+// Before a charge is settled some other way: makes sure the tenant can't also
+// pay it online. Returns what to answer if they already have, or null.
+// Charges with no Checkout session (always the case before Stripe is set up)
+// skip this, and so do FAILED ones: their page expired or its bank payment
+// failed, so it can't take money.
+async function closeOnlinePayment(payment: { leaseId: string; status: string; stripeSessionId: string | null }): Promise<FormState | null> {
+  if (!payment.stripeSessionId || payment.status === "FAILED") return null;
+  let checkout: "closed" | "completed";
+  try {
+    checkout = await closeCheckoutSession(getStripe(), payment.stripeSessionId);
+  } catch {
+    return { error: "Couldn't reach Stripe to check for an online payment. Try again." };
+  }
+  if (checkout === "closed") return null;
+  refresh(payment.leaseId);
+  return { error: "The tenant has already paid this online. It will show as paid once Stripe confirms it." };
+}
+
+// Only one-off charges, and only while nothing was paid. Works in a read-only
+// company, like marking a charge as paid.
+export async function cancelCharge(paymentId: string, _prev: FormState): Promise<FormState> {
+  const mine = await requireManagerFilters();
+  const { user } = await requireManager();
+
+  const payment = await prisma.payment.findUnique({
+    where: { ...mine.payment, id: paymentId, periodMonth: null },
+    select: { leaseId: true, status: true, stripeSessionId: true, oneOff: true },
+  });
+  if (!payment?.oneOff) return { error: "Charge not found. It may have been cancelled already." };
+  if (payment.status === "PAID") return { error: "This is already paid, so it can't be cancelled." };
+  if (payment.status === "PROCESSING") return { error: "The tenant's payment is processing, so this can't be cancelled." };
+
+  const refused = await closeOnlinePayment(payment);
+  if (refused) return refused;
+
+  const { oneOff, leaseId, stripeSessionId } = payment;
+  const cancelled = await prisma.$transaction(async (tx) => {
+    // Not if it was paid, or the tenant opened a new payment page, just now
+    const { count } = await tx.payment.deleteMany({
+      where: { ...mine.payment, id: paymentId, status: { in: ["PENDING", "FAILED"] }, stripeSessionId },
+    });
+    if (count === 0) return false;
+    await tx.oneOffCharge.update({ where: { id: oneOff.id }, data: { cancelledAt: new Date(), cancelledByName: user.name ?? "A manager" } });
+    return true;
+  });
+  if (!cancelled) {
+    refresh(leaseId);
+    return { error: "This charge changed just now. Check it and try again." };
+  }
+
+  // The button is gone with the charge, so the history says if this didn't work
+  const told = await tellTenantAboutCharge("cancelled", leaseId, { description: oneOff.description, amount: Number(oneOff.amount), dueDate: oneOff.dueDate });
+  if (told) await prisma.oneOffCharge.update({ where: { id: oneOff.id }, data: { cancelEmailed: true } });
+  refresh(leaseId);
+  return { ok: true };
 }
 
 export async function markPaymentPaid(
@@ -207,25 +271,8 @@ export async function markPaymentPaid(
   if (!payment) return { error: "Charge not found." };
   if (payment.status === "PAID") return { error: "Already marked as paid." };
 
-  // If the tenant has a Stripe Checkout page open for this charge, close it
-  // first so they can't also pay online. Charges with no Checkout session
-  // (always the case before Stripe is set up) skip this, and so do FAILED ones:
-  // their page expired or its bank payment failed, so it can't take money.
-  if (payment.stripeSessionId && payment.status !== "FAILED") {
-    let checkout: "closed" | "completed";
-    try {
-      checkout = await closeCheckoutSession(getStripe(), payment.stripeSessionId);
-    } catch {
-      return { error: "Couldn't reach Stripe to check for an online payment. Try again." };
-    }
-    if (checkout === "completed") {
-      refresh(payment.leaseId);
-      return {
-        error:
-          "The tenant has already paid this online. It will show as paid once Stripe confirms it.",
-      };
-    }
-  }
+  const refused = await closeOnlinePayment(payment);
+  if (refused) return refused;
 
   // Only marks it if a Stripe payment didn't land in the meantime
   const updated = await prisma.payment.updateMany({

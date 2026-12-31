@@ -6,10 +6,10 @@ import { LockedForm } from "@/components/locked";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
-import { money, nameCharges } from "@/lib/charges";
+import { getChargeHistory, money, nameCharges } from "@/lib/charges";
 import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
-import { addCharge, endLease, markPaymentPaid } from "../actions";
+import { addCharge, cancelCharge, endLease, markPaymentPaid } from "../actions";
 import { AddChargeForm } from "./add-charge-form";
 import { MarkPaidForm } from "./mark-paid-form";
 
@@ -31,12 +31,10 @@ export default async function LeasePage({
   });
   if (!lease) notFound();
 
-  const oneOffIds = lease.payments.filter((p) => !p.periodMonth).map((p) => p.id);
   const [names, readOnly, history] = await Promise.all([
     nameCharges(lease.payments),
     isReadOnly(mine.companyId),
-    // Not asked before there are any, so also not before the migration has run
-    oneOffIds.length ? prisma.oneOffCharge.findMany({ where: { paymentId: { in: oneOffIds } }, include: { payment: true }, orderBy: { createdAt: "desc" } }) : [],
+    getChargeHistory(lease.id),
   ]);
 
   const fmt = (d: Date) =>
@@ -119,7 +117,21 @@ export default async function LeasePage({
                           <StatusBadge status={overdue ? "OVERDUE" : "DUE"} />
                         )}
                       </td>
-                      <td>{unpaid && <MarkPaidForm action={markPaymentPaid.bind(null, p.id)} />}</td>
+                      <td>
+                        {unpaid && (
+                          <div className="flex flex-wrap items-start gap-2">
+                            <MarkPaidForm action={markPaymentPaid.bind(null, p.id)} />
+                            {!p.periodMonth && (
+                              <ActionButton
+                                action={cancelCharge.bind(null, p.id)}
+                                label="Cancel charge"
+                                size="sm"
+                                confirmMessage={`Cancel the charge "${names.get(p.id)}" (${money(Number(p.amount))})? The tenant gets an email. This can't be undone.`}
+                              />
+                            )}
+                          </div>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -132,7 +144,7 @@ export default async function LeasePage({
       <section className="card max-w-2xl space-y-4">
         <div className="space-y-1">
           <h2 className="section-title">Add a charge</h2>
-          <p className="text-sm text-muted">For something other than the monthly rent. The tenant sees it with their rent and pays it the same way.</p>
+          <p className="text-sm text-muted">For something other than the monthly rent. The tenant gets an email, sees it with their rent and pays it the same way.</p>
         </div>
         <LockedForm locked={readOnly}>
           <AddChargeForm action={addCharge.bind(null, lease.id)} />
@@ -144,11 +156,12 @@ export default async function LeasePage({
           <h2 className="section-title">History</h2>
           <ul className="space-y-2">
             {history.map((h) => (
-              <li key={h.paymentId} className="card space-y-1 p-4 text-sm sm:p-4">
+              <li key={h.key} className="card space-y-1 p-4 text-sm sm:p-4">
                 <p className="break-words">
-                  <span className="font-medium">{h.addedByName}</span> added a charge: {h.description}, {money(Number(h.payment.amount))}, due {fmt(h.payment.dueDate)}
+                  <span className="font-medium">{h.who}</span> {h.what}
                 </p>
-                <p className="text-xs text-muted">{formatDateTime(h.createdAt)}</p>
+                {h.warning && <p className="text-danger">{h.warning}</p>}
+                <p className="text-xs text-muted">{formatDateTime(h.at)}</p>
               </li>
             ))}
           </ul>

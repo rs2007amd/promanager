@@ -9,7 +9,7 @@ import HistoryPage from "@/app/admin/history/page";
 import { changeCreator } from "@/app/admin/properties/actions";
 import { GET as getPhoto } from "@/app/api/photos/[id]/route";
 import { POST as rentWebhook } from "@/app/api/webhooks/stripe/route";
-import { addCharge, createLease, endLease, markPaymentPaid } from "@/app/manager/leases/actions";
+import { addCharge, cancelCharge, createLease, endLease, markPaymentPaid } from "@/app/manager/leases/actions";
 import LeasePage from "@/app/manager/leases/[id]/page";
 import NewLeasePage from "@/app/manager/leases/new/page";
 import LeasesPage from "@/app/manager/leases/page";
@@ -547,12 +547,20 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
       expect(result.values).toMatchObject(bad);
     }
     expect(await charges()).toEqual([]);
+    expect(sendEmail).not.toHaveBeenCalled();
 
     // Two on one lease, also for the same thing, next to the rent
-    expect(await add()).toEqual({ ok: true, message: "Added: Lock change, $75.50." });
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://pm.test");
+    expect(await add()).toEqual({ ok: true, message: "Added: Lock change, $75.50. We emailed the tenant." });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const mail = sendEmail.mock.calls[0][0];
+    expect(mail).toMatchObject({ to: w.tenantUser.email, subject: "New charge: $75.50 for Lock change" });
+    expect(mail.text).toContain(`Due: ${new Date(dateIn(2)).toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" })}`);
+    expect(mail.html).toMatch(/href="https:\/\/pm\.test\/tenant\/payments"[^>]*>Pay now</);
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
     expect(await add({ amount: "20" })).toMatchObject({ ok: true });
     const [charge, second] = await charges();
-    expect(charge).toMatchObject({ status: "PENDING", oneOff: { description: "Lock change", addedById: w.limited.id, addedByName: "Pat" } });
+    expect(charge).toMatchObject({ status: "PENDING", oneOff: { description: "Lock change", addedByName: "Pat" } });
     let html = await show(LeasePage({ params: Promise.resolve({ id: w.lease.id }) } as Parameters<typeof LeasePage>[0]));
     expect(html).toContain("January 1970");
     expect(html).toContain("added a charge: Lock change, $75.50");
@@ -587,6 +595,78 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     expect(await markPaymentPaid(charge.id, {}, form({ method: "cash" }))).toEqual({ ok: true });
     vi.stubEnv("STRIPE_SECRET_KEY", "");
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
+  });
+
+  it("cancels a one-off charge only while it is unpaid, tells the tenant and keeps the history", async () => {
+    const w = await build("C", true);
+    const add = async (description: string) => {
+      as(w.limited.id);
+      expect(await addCharge(w.lease.id, {}, form({ description, amount: "75", dueDate: dateIn(2) }))).toMatchObject({ ok: true });
+      sendEmail.mockClear();
+      return (await prisma.oneOffCharge.findFirstOrThrow({ where: { leaseId: w.lease.id, description } })).paymentId!;
+    };
+    const set = (id: string, data: object) => prisma.payment.update({ where: { id }, data });
+    const page = () => show(LeasePage({ params: Promise.resolve({ id: w.lease.id }) } as Parameters<typeof LeasePage>[0]));
+    const id = await add("Lock change");
+
+    // Not for tenants or other companies, and never a month's rent
+    as(w.tenantUser.id, "TENANT");
+    await expect(cancelCharge(id, {})).rejects.toThrow("Forbidden");
+    as(b.all.id);
+    expect(await cancelCharge(id, {})).toMatchObject({ error: expect.stringContaining("not found") });
+    as(w.limited.id);
+    expect(await cancelCharge(w.payment.id, {})).toMatchObject({ error: expect.stringContaining("not found") });
+
+    // Not once money is on its way, or while Stripe can't say
+    await set(id, { status: "PROCESSING" });
+    expect(await cancelCharge(id, {})).toMatchObject({ error: expect.stringContaining("processing") });
+    expect(await page()).not.toContain("Cancel charge");
+    await set(id, { status: "PAID" });
+    expect(await cancelCharge(id, {})).toMatchObject({ error: expect.stringContaining("already paid") });
+    await set(id, { status: "PENDING", stripeSessionId: `cs_${randomUUID()}` });
+    closeCheckout.mockResolvedValueOnce("completed");
+    expect(await cancelCharge(id, {})).toMatchObject({ error: expect.stringContaining("already paid this online") });
+    closeCheckout.mockRejectedValueOnce(new Error("offline"));
+    expect(await cancelCharge(id, {})).toMatchObject({ error: expect.stringContaining("Couldn't reach Stripe") });
+    // The tenant opens a new payment page at the same moment
+    closeCheckout.mockImplementationOnce(async () => {
+      await set(id, { stripeSessionId: `cs_${randomUUID()}` });
+      return "closed";
+    });
+    expect(await cancelCharge(id, {})).toMatchObject({ error: expect.stringContaining("changed just now") });
+    expect(await prisma.payment.count({ where: { id } })).toBe(1);
+    expect(await prisma.oneOffCharge.count({ where: { leaseId: w.lease.id, cancelledAt: { not: null } } })).toBe(0);
+    expect(sendEmail).not.toHaveBeenCalled();
+
+    // Unpaid: gone everywhere but in the history, and the tenant is told once
+    expect(await page()).toContain("Cancel charge");
+    closeCheckout.mockClear();
+    expect(await cancelCharge(id, {})).toEqual({ ok: true });
+    expect(closeCheckout).toHaveBeenCalledTimes(1);
+    expect(await cancelCharge(id, {})).toMatchObject({ error: expect.stringContaining("not found") });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({ to: w.tenantUser.email, subject: "Charge cancelled: $75 for Lock change" });
+    let html = await page();
+    expect(html).toContain("added a charge: Lock change, $75, due");
+    expect(html).toContain("cancelled the charge: Lock change, $75");
+    expect(html).not.toContain("Cancel charge");
+    expect(html).not.toContain("couldn&#x27;t email");
+    as(w.tenantUser.id, "TENANT");
+    expect(await show(TenantPayments())).not.toContain("Lock change");
+    await expect(createRentCheckout(id)).rejects.toThrow("not found");
+
+    // One whose bank payment failed can be cancelled too. If the tenant can't be
+    // told, the history says so.
+    const failed = await add("Broken window");
+    await set(failed, { status: "FAILED", stripeSessionId: `cs_${randomUUID()}` });
+    sendEmail.mockRejectedValueOnce(new Error("offline"));
+    expect(await cancelCharge(failed, {})).toEqual({ ok: true });
+    html = await page();
+    expect(html).toContain("cancelled the charge: Broken window, $75");
+    expect(html).toContain("couldn&#x27;t email the tenant");
+    // So this tenant gets no reminders in the tests after this
+    await prisma.payment.deleteMany({ where: { leaseId: w.lease.id } });
+    await endLease(w.lease.id, {});
   });
 
   it("lets only admins add, rename and give an owner to a company", async () => {
