@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { reminderKindFor } from "./reminders";
 import { isOverdue, timeZoneOf, todayAt } from "./time-zone";
@@ -41,4 +42,15 @@ describe("isOverdue", () => {
     expect(isOverdue(july, newYork, new Date("2026-07-02T03:59:00Z"))).toBe(false);
     expect(isOverdue(july, newYork, new Date("2026-07-02T04:00:00Z"))).toBe(true);
   });
+});
+
+it("runs the scheduled jobs when the new day has begun in every US state", () => {
+  // The latest is Hawaii
+  const hawaii = { state: "HI", zip: "96813" };
+  expect(todayAt(hawaii, new Date("2027-01-01T09:59:00Z"))).toEqual(new Date("2026-12-31T00:00:00Z"));
+  const { crons }: { crons: { schedule: string }[] } = JSON.parse(readFileSync("vercel.json", "utf8"));
+  for (const { schedule } of crons) {
+    const [minute, hour] = schedule.split(" ").map(Number);
+    expect(todayAt(hawaii, new Date(Date.UTC(2027, 0, 1, hour, minute)))).toEqual(new Date("2027-01-01T00:00:00Z"));
+  }
 });

@@ -14,6 +14,7 @@ import { getArchivedUnits, getPlan } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { takeAttempt, type Limit } from "@/lib/rate-limit";
 import { closeCheckoutSession, getStripe } from "@/lib/stripe";
+import { todayAt } from "@/lib/time-zone";
 import type { FormState } from "@/lib/form-state";
 import { PAYMENT_METHODS, chargeSchema, leaseSchema } from "@/lib/validation/tenant-lease";
 
@@ -57,21 +58,9 @@ export async function createLease(
   }
   const d = parsed.data;
 
-  const now = new Date();
-  const today = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  );
-  if (d.endDate < today) {
-    return {
-      error: "Please fix the highlighted fields.",
-      fieldErrors: { endDate: ["The end date can't be in the past."] },
-      values,
-    };
-  }
-
   const [tenant, unit, activeLease] = await Promise.all([
     prisma.tenant.findUnique({ where: { ...mine.tenant, id: d.tenantId }, select: { id: true } }),
-    prisma.unit.findUnique({ where: { ...mine.unit, id: d.unitId }, select: { id: true } }),
+    prisma.unit.findUnique({ where: { ...mine.unit, id: d.unitId }, select: { property: { select: { state: true, zip: true } } } }),
     prisma.lease.findFirst({
       where: { tenantId: d.tenantId, status: "ACTIVE" },
       select: { id: true },
@@ -79,6 +68,14 @@ export async function createLease(
   ]);
   if (!tenant) return { error: "Tenant not found.", values };
   if (!unit) return { error: "Unit not found.", values };
+  const today = todayAt(unit.property);
+  if (d.endDate < today) {
+    return {
+      error: "Please fix the highlighted fields.",
+      fieldErrors: { endDate: ["The end date can't be in the past."] },
+      values,
+    };
+  }
   if ((await getArchivedUnits(mine.companyId)).has(d.unitId)) return { error: "This unit is archived. Restore it first.", values };
   if (activeLease) {
     return { error: "This tenant already has an active lease.", values };
@@ -115,7 +112,7 @@ export async function createLease(
 
     // First rent charge: this month, or the start month for a future lease.
     // Prorated, and due on the start date, when the lease starts mid-month.
-    const charge = firstCharge(d, now);
+    const charge = firstCharge(d, today);
     await tx.payment.create({
       data: {
         leaseId: created.id,
@@ -142,12 +139,12 @@ export async function endLease(leaseId: string, _prev: FormState): Promise<FormS
 
   const lease = await prisma.lease.findUnique({
     where: { ...mine.lease, id: leaseId },
-    select: { id: true, unitId: true, status: true },
+    select: { id: true, unitId: true, status: true, unit: { select: { property: { select: { state: true, zip: true } } } } },
   });
   if (!lease) return { error: "Lease not found." };
   if (lease.status !== "ACTIVE") return { error: "This lease has already ended." };
 
-  const currentMonth = monthStart();
+  const currentMonth = monthStart(todayAt(lease.unit.property));
 
   await prisma.$transaction([
     prisma.lease.update({ where: { id: leaseId }, data: { status: "ENDED" } }),

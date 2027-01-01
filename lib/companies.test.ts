@@ -41,7 +41,9 @@ import { checkSession, isDisabled } from "./accounts";
 import { canBeUnused } from "./disable-unused";
 import { expireLeases } from "./expire-leases";
 import { generateRent } from "./generate-rent";
+import { monthStart } from "./dates";
 import { prisma } from "./prisma";
+import { todayAt } from "./time-zone";
 import { getManagerProperties, getPropertyManagers } from "./property-access";
 import { sendReminders } from "./send-reminders";
 
@@ -87,9 +89,9 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
   const tag = randomUUID().slice(0, 8);
   const day = 24 * 60 * 60_000;
   const now = new Date();
-  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const dateIn = (days: number) => new Date(Date.now() + days * day).toISOString().slice(0, 10);
   const address = { address: "1 Main", city: "Town", state: "AL", zip: "36104", propertyType: "House" };
+  const month = monthStart(todayAt(address, now));
 
   // A company with an unlimited and a limited manager, a property with a leased
   // and a vacant unit, a tenant, a charge and a repair request with a photo
@@ -633,6 +635,46 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "");
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+  });
+
+  it("goes by the day at the property for a lease's end, and its first month", async () => {
+    const w = await build("Z", true); // in Alabama, so Central time
+    await prisma.lease.update({ where: { id: w.lease.id }, data: { status: "ENDED" } });
+    const evening = new Date("2027-01-01T03:54:00Z"); // 9:54 PM on December 31
+    const only = { id: w.company.id };
+    const months = async (leaseId: string) =>
+      (await prisma.payment.findMany({ where: { leaseId }, orderBy: { periodMonth: "asc" } })).map((p) => p.periodMonth!.toISOString().slice(0, 7));
+    const status = async (id: string) => (await prisma.lease.findUniqueOrThrow({ where: { id } })).status;
+    const add = async (dates: { startDate: string; endDate: string }) => {
+      const values = { tenantId: w.tenant.id, unitId: w.vacant.id, rentAmount: "500", securityDeposit: "0", dueDay: "1", ...dates };
+      await expect(createLease({}, form(values))).rejects.toThrow("redirect /manager/leases/");
+      return prisma.lease.findFirstOrThrow({ where: { unitId: values.unitId, status: "ACTIVE" } });
+    };
+
+    // Only the clock: the database needs real timers
+    vi.useFakeTimers({ toFake: ["Date"], now: evening });
+    try {
+      as(w.all.id);
+      // The last day isn't over yet
+      const short = await add({ startDate: "2026-12-01", endDate: "2026-12-31" });
+      expect(await months(short.id)).toEqual(["2026-12"]);
+      expect(await expireLeases(new Date("2027-01-01T05:59:00Z"), only)).toEqual({ ended: 0, failed: 0 });
+      expect(await status(short.id)).toBe("ACTIVE");
+      expect(await expireLeases(new Date("2027-01-01T06:00:00Z"), only)).toEqual({ ended: 1, failed: 0 });
+      expect(await status(short.id)).toBe("ENDED");
+
+      // December first, and January from the job on the 1st
+      const long = await add({ startDate: "2026-12-01", endDate: "2027-11-30" });
+      expect(await months(long.id)).toEqual(["2026-12"]);
+      expect(await generateRent(evening, only)).toEqual({ created: 0, failed: 0 });
+      expect(await generateRent(new Date("2027-01-01T11:00:00Z"), only)).toEqual({ created: 1, failed: 0 });
+      expect(await months(long.id)).toEqual(["2026-12", "2027-01"]);
+      // Ended that evening, January isn't owed
+      expect(await endLease(long.id, {})).toMatchObject({ ok: true });
+      expect(await months(long.id)).toEqual(["2026-12"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("adds a one-off charge that is paid, reminded about and kept like rent", async () => {
