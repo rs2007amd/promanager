@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
+import { getBankStep } from "@/lib/bank-verification";
 import { tellPaymentFailed } from "@/lib/failed-payment";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
@@ -41,11 +42,14 @@ export async function POST(req: Request) {
         // Throws if a refund fails, so Stripe retries the event (safely)
         await handleCheckoutPaid(session, { db: prisma, stripe });
       } else if (event.type === "checkout.session.completed") {
-        // A bank payment: sent, but it takes days to clear. Only from PENDING,
-        // because Stripe may deliver this after the news that it paid or failed.
+        // A bank payment: sent, but it takes days to clear. Or not even sent, if
+        // the tenant typed in their bank details and has to verify them first.
+        // Only from PENDING, because Stripe may deliver this after the news that
+        // it paid or failed. If Stripe can't say which, it retries this event.
+        const { waiting } = await getBankStep(session.id);
         await prisma.payment.updateMany({
           where: { stripeSessionId: session.id, status: "PENDING" },
-          data: { status: "PROCESSING" },
+          data: { status: waiting ? "VERIFYING" : "PROCESSING" },
         });
       }
       break;
@@ -57,7 +61,7 @@ export async function POST(req: Request) {
       // Only the charge's current session counts. Older sessions, closed when
       // the tenant opened a new one, are ignored.
       const failed = await prisma.payment.updateMany({
-        where: { stripeSessionId: session.id, status: { in: ["PENDING", "PROCESSING"] } },
+        where: { stripeSessionId: session.id, status: { in: ["PENDING", "PROCESSING", "VERIFYING"] } },
         data: { status: "FAILED" },
       });
       // Once, also if Stripe repeats this. Not for a page that was just left.

@@ -8,6 +8,12 @@ export function money(amount: number): string {
   return `$${amount.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
+// How a charge was paid, in plain words. Stripe's names are stored as they are;
+// older payments may have been made with Link, which the app no longer offers.
+export function methodLabel(method: string): string {
+  return { us_bank_account: "bank", link: "card" }[method] ?? method;
+}
+
 // What each charge is for: "January 2027", or a one-off charge's description.
 // The extra table is only read when there is a one-off charge, so this also
 // works in the minutes before the migration has run.

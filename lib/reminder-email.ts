@@ -11,6 +11,7 @@ export type ReminderEmailInput = {
   payUrl: string;
   companyName: string;
   payOnline: boolean; // whether the company takes rent online
+  verifyBank?: boolean; // a bank payment is waiting for the tenant to verify the account
 };
 
 export function escapeHtml(value: string): string {
@@ -44,12 +45,16 @@ export function buildReminderEmail(input: ReminderEmailInput) {
     intro = `Our records show ${what.replace("Your", "your")} (${money}), which was due on ${input.dueDateLabel}, has not been paid yet. If you have already paid, please let your property manager know.`;
   }
 
-  const linkLabel = input.payOnline ? "Pay online or view your payments" : "View your payments";
+  const verify = input.verifyBank
+    ? "You started a bank payment, but it isn't sent until you verify your bank account. Open your payments to verify it, or to pay another way."
+    : null;
+  const linkLabel = verify ? "Verify your bank account to finish paying" : input.payOnline ? "Pay online or view your payments" : "View your payments";
 
   const text = [
     `Hello ${input.tenantName},`,
     "",
     intro,
+    ...(verify ? [verify] : []),
     `Home: ${input.unitLabel}`,
     "",
     `${linkLabel}: ${input.payUrl}`,
@@ -61,7 +66,7 @@ export function buildReminderEmail(input: ReminderEmailInput) {
 
   const html = `<div style="font-family: Arial, sans-serif; max-width: 520px; line-height: 1.5;">
 <p>Hello ${escapeHtml(input.tenantName)},</p>
-<p>${escapeHtml(intro)}</p>
+<p>${escapeHtml(intro)}</p>${verify ? `\n<p>${escapeHtml(verify)}</p>` : ""}
 <p>Home: ${escapeHtml(input.unitLabel)}</p>
 <p><a href="${escapeHtml(input.payUrl)}">${linkLabel}</a></p>
 <p style="color: #555;">Contact your property manager if you have any questions.</p>

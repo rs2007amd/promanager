@@ -129,7 +129,10 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
 3. Stripe sends a webhook after payment, and only the webhook marks a
    payment as `PAID`.
 4. Charges past their due date that are still unpaid appear as overdue on
-   the manager dashboard.
+   the manager dashboard. A charge is overdue from the day after its due date, in the time zone
+   of the property (from its state and ZIP code, see `lib/time-zone.ts`).
+5. A tenant who types in their bank details by hand has to verify the account on Stripe's page first.
+   Until then the charge is `VERIFYING`: still owed, reminded about, and payable by card instead.
 
 Online rent all goes to the site's one Stripe account, so only companies with
 `onlinePayments` have it. New companies don't: their managers mark rent as paid by hand.

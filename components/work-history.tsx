@@ -1,5 +1,5 @@
 import type { WorkEvent } from "@/lib/generated/prisma/client";
-import { formatDateTime } from "@/app/admin/format";
+import { LocalTime } from "./local-time";
 
 const verbs = {
   CONTRACTOR_ADDED: "added the contractor",
@@ -36,7 +36,7 @@ export function WorkHistory({ events }: { events: (WorkEvent & { request?: { tit
             {e.request && <span className="text-muted"> ({e.request.title})</span>}
           </p>
           {e.detail && e.action !== "COST_SET" && <p className="break-words whitespace-pre-line text-muted">{e.detail}</p>}
-          <p className="text-xs text-muted">{formatDateTime(e.createdAt)}</p>
+          <p className="text-xs text-muted"><LocalTime date={e.createdAt} /></p>
         </li>
       ))}
     </ul>

@@ -10,7 +10,8 @@ import { disableDate } from "@/lib/inactivity";
 import { prisma } from "@/lib/prisma";
 import { getManagerProperties } from "@/lib/property-access";
 import { roleLabels } from "@/lib/roles";
-import { formatDateTime, formatLastActive } from "../../format";
+import { LocalTime } from "@/components/local-time";
+import { formatLastActive } from "../../format";
 import { HistoryList } from "../../history-list";
 import { changeAccount, changeProperties, resetAccountTwoStep } from "../actions";
 import { ChangeAccountForm } from "../change-account-form";
@@ -82,11 +83,11 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
               {user.company && <Detail label="Company">{`${user.company.name}${companyDisabled ? " (disabled)" : ""}`}</Detail>}
               <Detail label="Last active">{formatLastActive(user.accountState?.lastActiveAt)}</Detail>
               <Detail label="Two-step login">
-                {user.twoStep ? `On since ${formatDateTime(user.twoStep.createdAt)}` : user.role === "TENANT" ? "Off (optional)" : "Not set up yet"}
+                {user.twoStep ? <>On since <LocalTime date={user.twoStep.createdAt} /></> : user.role === "TENANT" ? "Off (optional)" : "Not set up yet"}
               </Detail>
-              <Detail label="Created">{formatDateTime(user.createdAt)}</Detail>
-              {disabledAt && <Detail label="Disabled">{formatDateTime(disabledAt)}</Detail>}
-              {disablesOn && <Detail label="Warned; will be disabled if not used by">{formatDateTime(disablesOn)}</Detail>}
+              <Detail label="Created"><LocalTime date={user.createdAt} /></Detail>
+              {disabledAt && <Detail label="Disabled"><LocalTime date={disabledAt} /></Detail>}
+              {disablesOn && <Detail label="Warned; will be disabled if not used by"><LocalTime date={disablesOn} /></Detail>}
               {user.tenant && <Detail label="Active or upcoming lease">{hasLease ? "Yes" : "No"}</Detail>}
             </dl>
           </section>

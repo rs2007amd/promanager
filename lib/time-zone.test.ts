@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { reminderKindFor } from "./reminders";
+import { isOverdue, timeZoneOf, todayAt } from "./time-zone";
+
+const newYork = { state: "NY", zip: "10001" };
+const losAngeles = { state: "CA", zip: "90001" };
+const due = new Date("2026-12-31T00:00:00Z");
+
+describe("timeZoneOf", () => {
+  it("goes by state, and by ZIP code where a state has two zones", () => {
+    expect(timeZoneOf(newYork)).toBe("America/New_York");
+    expect(timeZoneOf({ state: "al", zip: "36104" })).toBe("America/Chicago");
+    expect(timeZoneOf({ state: "FL", zip: "33101" })).toBe("America/New_York");
+    expect(timeZoneOf({ state: "FL", zip: "32501-1234" })).toBe("America/Chicago");
+    expect(timeZoneOf({ state: "TX", zip: "79901" })).toBe("America/Denver");
+    expect(timeZoneOf({ state: "XX", zip: "00000" })).toBe("America/New_York");
+  });
+});
+
+describe("isOverdue", () => {
+  it("is not overdue on the evening of the due date, when it is already tomorrow in UTC", () => {
+    const evening = new Date("2027-01-01T02:54:00Z"); // 9:54 PM Eastern on Dec 31
+    expect(todayAt(newYork, evening)).toEqual(due);
+    expect(isOverdue(due, newYork, evening)).toBe(false);
+    expect(reminderKindFor(due, todayAt(newYork, evening))).toBe("ON_DUE");
+  });
+
+  it("is not overdue during the due date", () => {
+    expect(isOverdue(due, newYork, new Date("2026-12-31T15:00:00Z"))).toBe(false);
+  });
+
+  it("becomes overdue at midnight where the property is", () => {
+    const midnight = new Date("2027-01-01T05:00:00Z");
+    expect(isOverdue(due, newYork, new Date(midnight.getTime() - 1))).toBe(false);
+    expect(isOverdue(due, newYork, midnight)).toBe(true);
+    expect(isOverdue(due, losAngeles, midnight)).toBe(false);
+  });
+
+  it("follows daylight saving time", () => {
+    const july = new Date("2026-07-01T00:00:00Z");
+    expect(isOverdue(july, newYork, new Date("2026-07-02T03:59:00Z"))).toBe(false);
+    expect(isOverdue(july, newYork, new Date("2026-07-02T04:00:00Z"))).toBe(true);
+  });
+});

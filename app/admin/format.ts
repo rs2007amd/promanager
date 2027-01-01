@@ -1,7 +1,3 @@
-export function formatDateTime(date: Date): string {
-  return `${date.toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" })} UTC`;
-}
-
 // "3 days ago"; the app has only recorded this since admin accounts were added
 export function formatLastActive(date: Date | null | undefined, now = new Date()): string {
   if (!date) return "Not recorded yet";

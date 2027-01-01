@@ -1,5 +1,5 @@
 import type { AccountEvent, CompanyEvent } from "@/lib/generated/prisma/client";
-import { formatDateTime } from "./format";
+import { LocalTime } from "@/components/local-time";
 
 const verbs = {
   CREATED: "added manager",
@@ -77,7 +77,7 @@ export function HistoryList({ events }: { events: (AccountEvent | CompanyEvent)[
             <span className="font-medium">{e.subject}</span>
           </p>
           {e.detail && <p className="break-words text-muted">{e.label}: {e.detail}</p>}
-          <p className="text-xs text-muted">{formatDateTime(e.createdAt)}</p>
+          <p className="text-xs text-muted"><LocalTime date={e.createdAt} /></p>
         </li>
       ))}
     </ul>
