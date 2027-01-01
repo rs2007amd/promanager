@@ -756,7 +756,10 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     await generateRent(now, only);
     await sendReminders(now, only);
     expect([await charges(a), await charges(b)]).toEqual([1, 0]);
-    expect(sendEmail.mock.calls.map(([m]) => m.to)).toEqual([a.tenantUser.email]);
+    // On the 1st of a month others are reminded as well, of the rent just added
+    const reminded = sendEmail.mock.calls.map(([m]) => m.to);
+    expect(reminded).toContain(a.tenantUser.email);
+    expect(reminded).not.toContain(b.tenantUser.email);
 
     // No new managers for it, and admins see what happened
     as(admin, "ADMIN");

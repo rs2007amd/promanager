@@ -39,14 +39,14 @@ export default function PrivacyPage() {
 
       <Section title="2. What we collect">
         <ul>
-          <li><strong>Accounts:</strong> name, email address, role, company, when the account was last used, and sign-in settings. For tenants, also a phone number if one is given.</li>
-          <li><strong>Rental records:</strong> properties and their addresses, units, leases with their dates, rent and security deposit, and charges with their status and payment method. For charges other than rent, also a description, and who added or cancelled them.</li>
+          <li><strong>Accounts:</strong> name, email address, role, company, when the account was last used, and sign-in settings. For tenants, also a phone number if one is given. For someone who is invited as a manager or starts a sign-up, their email address until they have an account.</li>
+          <li><strong>Rental records:</strong> properties and their addresses, units, leases with their dates, rent and security deposit, and charges with their status, payment method, Stripe reference number, and which reminders were sent. For charges other than rent, also a description, and who added or cancelled them.</li>
           <li><strong>Maintenance requests:</strong> the title, description and photo a tenant sends, and the status.</li>
           <li><strong>Contractors:</strong> the name, trade and phone number a manager enters, and if they add them, an email address, license number, the date insurance expires, and notes.</li>
           <li><strong>Repair work:</strong> who handles a request, the time of the visit, whether the contractor confirmed it, the notes and photos a contractor adds, when the job was done, what it cost, and a history of these steps with the name of whoever did them.</li>
-          <li><strong>Billing:</strong> the company&apos;s plan, trial dates, subscription status and Stripe reference numbers. Not card numbers.</li>
+          <li><strong>Billing:</strong> the company&apos;s plan, trial dates, subscription status, the email address invoices go to, and Stripe reference numbers. Not card or bank account numbers.</li>
           <li><strong>History:</strong> changes to accounts, companies and plans, with the email address of whoever made them.</li>
-          <li><strong>Technical data:</strong> IP addresses, which we use to limit repeated sign-in and sign-up attempts. In our database we keep only a scrambled (hashed) form of them.</li>
+          <li><strong>Technical data:</strong> IP addresses, which we use to limit repeated sign-in and sign-up attempts and to check for bots. In our database we keep only a scrambled (hashed) form of them.</li>
         </ul>
         <p>This comes from you, from your property manager, or from using PropManager. For contractors, it comes from the property
           manager who added them, and from what they do on the job page.</p>
@@ -70,7 +70,7 @@ export default function PrivacyPage() {
       <Section title="5. Who gets the data">
         <p>
           Within a company, managers see the records of the properties they have access to, and tenants see their own. Our
-          administrator pages show accounts, companies and property names, not leases or payments. They don&apos;t show contractors or repair
+          administrator pages show accounts, companies and property names, and whether a tenant has a lease. They don&apos;t show the lease itself or payments. They don&apos;t show contractors or repair
           work either. The people who run PropManager can reach the database when that is needed to maintain it or give support.
         </p>
         <p>When a request is given to a contractor:</p>
@@ -131,12 +131,12 @@ export default function PrivacyPage() {
             and their name stays with the jobs they did.
           </li>
           <li>
-            A contractor&apos;s link works until the job is done, and at most {DAYS_AFTER_VISIT} days after the visit, or{" "}
-            {DAYS_WITHOUT_VISIT} days if no visit is planned. It ends earlier when a newer link is sent or the job goes to
-            someone else.
+            A contractor&apos;s link works until the job is done, and for about {DAYS_AFTER_VISIT} days after the visit, or{" "}
+            {DAYS_WITHOUT_VISIT} days if no visit is planned. It ends earlier when a newer link is sent, the job goes to
+            someone else, or the contractor&apos;s email address changes.
           </li>
           <li>A cancelled charge is removed from the tenant&apos;s payments, but stays in the lease&apos;s history.</li>
-          <li>Sign-up links expire after {SIGNUP_HOURS} hours. Unused sign-ups and expired sign-in counters are cleared by a daily job.</li>
+          <li>Sign-up links expire after {SIGNUP_HOURS} hours. Unused sign-ups and expired sign-in counters are cleared by a daily job. An invitation to become a manager stays until it is accepted or cancelled, also after its link has expired.</li>
           <li>The history of account changes keeps the email addresses in it, also after an account is deleted.</li>
           <li>Stripe and our other services keep their own records for as long as their policies and the law require.</li>
         </ul>
