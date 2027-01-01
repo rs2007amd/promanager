@@ -35,7 +35,9 @@ function setup(row: Row, sessionStatus: Record<string, string> = {}) {
       retrieve: vi.fn(async () => ({ payment_method: { type: "card" } })),
     },
   };
-  return { db, stripe, deps: { db, stripe } as unknown as WebhookDeps };
+  const recordPaid = vi.fn();
+  const recordRefund = vi.fn();
+  return { db, stripe, recordPaid, recordRefund, deps: { db, stripe, recordPaid, recordRefund } as unknown as WebhookDeps };
 }
 
 const paidSession = (id: string, paymentId = "pay_1", companyId?: string) =>
@@ -83,21 +85,25 @@ describe("handleCheckoutPaid", () => {
 
   it("ignores a repeat of the same event", async () => {
     const row = { id: "pay_1", status: "PAID", stripeSessionId: "cs_new" };
-    const { deps, stripe } = setup(row);
+    const { deps, stripe, recordPaid } = setup(row);
 
     expect(await handleCheckoutPaid(paidSession("cs_new"), deps)).toBe("duplicate-event");
+    // The history may not have been saved the first time
+    expect(recordPaid).toHaveBeenCalledWith("pay_1");
     expect(stripe.refunds.create).not.toHaveBeenCalled();
   });
 
   it("refunds a payment for a charge a manager already marked paid", async () => {
     const row = { id: "pay_1", status: "PAID", stripeSessionId: null };
-    const { deps, stripe } = setup(row);
+    const { deps, stripe, recordPaid, recordRefund } = setup(row);
 
     expect(await handleCheckoutPaid(paidSession("cs_new"), deps)).toBe("refunded");
     expect(stripe.refunds.create).toHaveBeenCalledWith(
       { payment_intent: "pi_cs_new", reason: "duplicate" },
       { idempotencyKey: "duplicate-rent-cs_new" }
     );
+    expect(recordRefund).toHaveBeenCalledWith("pay_1", { id: "re_1" });
+    expect(recordPaid).not.toHaveBeenCalled();
   });
 
   it("refunds a second payment made on another session", async () => {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { getBankStep } from "@/lib/bank-verification";
 import { tellPaymentFailed } from "@/lib/failed-payment";
+import { recordBankStep, recordPaid, recordRefund } from "@/lib/payment-history";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
 import { handleCheckoutPaid } from "@/lib/stripe-webhook";
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
       const session = event.data.object as Stripe.Checkout.Session;
       if (session.payment_status === "paid") {
         // Throws if a refund fails, so Stripe retries the event (safely)
-        await handleCheckoutPaid(session, { db: prisma, stripe });
+        await handleCheckoutPaid(session, { db: prisma, stripe, recordPaid, recordRefund });
       } else if (event.type === "checkout.session.completed") {
         // A bank payment: sent, but it takes days to clear. Or not even sent, if
         // the tenant typed in their bank details and has to verify them first.
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
           where: { stripeSessionId: session.id, status: "PENDING" },
           data: { status: waiting ? "VERIFYING" : "PROCESSING" },
         });
+        await recordBankStep(session.id, "VERIFYING");
       }
       break;
     }
@@ -65,7 +67,23 @@ export async function POST(req: Request) {
         data: { status: "FAILED" },
       });
       // Once, also if Stripe repeats this. Not for a page that was just left.
-      if (failed.count > 0 && event.type === "checkout.session.async_payment_failed") await tellPaymentFailed(session.id);
+      if (event.type === "checkout.session.async_payment_failed") {
+        if (failed.count > 0) await tellPaymentFailed(session.id);
+        await recordBankStep(session.id, "FAILED");
+      }
+      break;
+    }
+
+    // Also refunds made by hand in the Stripe Dashboard
+    case "refund.created":
+    case "refund.failed": {
+      const refund = event.data.object as Stripe.Refund;
+      const intent = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id;
+      if (!intent) break;
+      // Only rent and other charges have a paymentId, not a subscription
+      const { data } = await stripe.checkout.sessions.list({ payment_intent: intent, limit: 1 });
+      const paymentId = data[0]?.metadata?.paymentId;
+      if (paymentId) await recordRefund(paymentId, refund, event.type === "refund.failed");
       break;
     }
   }

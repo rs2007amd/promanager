@@ -30,8 +30,8 @@ export async function nameCharges(charges: { id: string; periodMonth: Date | nul
 
 export type ChargeEvent = { key: string; at: Date; who: string; what: string; warning?: string };
 
-// Who added and cancelled which one-off charge on a lease, newest first. Empty
-// before the migration has run.
+// Who added and cancelled which one-off charge on a lease. Empty before the
+// migration has run.
 export async function getChargeHistory(leaseId: string): Promise<ChargeEvent[]> {
   try {
     const rows = await prisma.oneOffCharge.findMany({ where: { leaseId } });
@@ -51,8 +51,7 @@ export async function getChargeHistory(leaseId: string): Promise<ChargeEvent[]> 
             warning: r.cancelEmailed ? undefined : "We couldn't email the tenant about this, so please tell them.",
           },
         ];
-      })
-      .sort((x, y) => y.at.getTime() - x.at.getTime());
+      });
   } catch (error) {
     if (tablesMissing(error)) return [];
     throw error;

@@ -47,14 +47,15 @@ import { todayAt } from "./time-zone";
 import { getManagerProperties, getPropertyManagers } from "./property-access";
 import { sendReminders } from "./send-reminders";
 
-const { signedIn, blob, checkout, closeCheckout, retrieveSession, sendEmail, refund } = vi.hoisted(() => ({
+const { signedIn, blob, checkout, closeCheckout, retrieveSession, listSessions, sendEmail, refund } = vi.hoisted(() => ({
   signedIn: { id: "", role: "MANAGER", name: "Pat" },
   blob: { get: vi.fn(), put: vi.fn() },
   checkout: vi.fn(),
   closeCheckout: vi.fn(),
   retrieveSession: vi.fn(),
+  listSessions: vi.fn(),
   sendEmail: vi.fn(),
-  refund: vi.fn(),
+  refund: vi.fn(async () => ({ id: `re_${Math.random()}`, amount: 50000, reason: "duplicate" })),
 }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { ...signedIn } }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -69,7 +70,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@vercel/blob", () => blob);
 vi.mock("./stripe", () => ({
   getStripe: () => ({
-    checkout: { sessions: { create: checkout, retrieve: retrieveSession } },
+    checkout: { sessions: { create: checkout, retrieve: retrieveSession, list: listSessions } },
     paymentIntents: { retrieve: async () => ({ payment_method: { type: "us_bank_account" } }) },
     refunds: { create: refund },
     webhooks: { constructEvent: (body: string) => JSON.parse(body) },
@@ -579,6 +580,93 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
       await set({ status: "PAID", method });
       expect(await leasePage()).toContain(`Paid (${label})`);
     }
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
+  });
+
+  it("keeps payments, failures, refunds and accounts to verify in the lease's history, once each", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_x");
+    const w = await build("H", true);
+    const other = await build("I", true);
+    const send = async (type: string, object: object) => {
+      // Stripe may send everything twice
+      for (let i = 0; i < 2; i++) {
+        const res = await rentWebhook(new Request("http://x", { method: "POST", body: JSON.stringify({ type, data: { object } }), headers: { "stripe-signature": "x" } }));
+        expect(res.status).toBe(200);
+      }
+    };
+    const tell = (type: string, id: string, payment_status = "unpaid") =>
+      send(`checkout.session.${type}`, { id, mode: "payment", payment_status, payment_intent: "pi_1", metadata: { paymentId: w.payment.id, companyId: w.company.id } });
+    const set = (data: object) => prisma.payment.update({ where: { id: w.payment.id }, data });
+    // What the page shows under History, newest first
+    const history = async (of = w) => {
+      as(of.all.id);
+      const html = await show(LeasePage({ params: Promise.resolve({ id: of.lease.id }) } as Parameters<typeof LeasePage>[0]));
+      const list = html.split(">History</h2>")[1]?.split("</ul>")[0] ?? "";
+      return list.split("<li").slice(1).map((li) => li.split("</p>")[0].replace(/^[^>]*>/, "").replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'"));
+    };
+    const ten = w.tenantUser.name;
+    expect(await history()).toEqual([]);
+
+    // Verifying, never done, so it fails. A page that was just left isn't news.
+    const [bank, card, left] = ["bank", "card", "left"].map((x) => `cs_${x}_h_${tag}`);
+    retrieveSession.mockResolvedValue({ payment_intent: { status: "requires_action" } });
+    await set({ stripeSessionId: bank });
+    await tell("completed", bank);
+    await tell("async_payment_failed", bank);
+    await set({ stripeSessionId: left, status: "PENDING" });
+    await tell("expired", left);
+    const before = [
+      `${ten} made a bank payment that failed: January 1970, $500`,
+      `${ten} started a bank payment, and has to verify the bank account before it is sent: January 1970, $500`,
+    ];
+    expect(await history()).toEqual(before);
+
+    // Paid, then a second payment that is refunded: once from our side, and once as Stripe's news of it
+    await set({ stripeSessionId: card, status: "PENDING" });
+    await tell("completed", card, "paid");
+    const duplicate = { id: `re_dup_${tag}`, amount: 50000, reason: "duplicate", payment_intent: "pi_2" };
+    refund.mockResolvedValue(duplicate);
+    listSessions.mockResolvedValue({ data: [{ metadata: { paymentId: w.payment.id } }] });
+    await tell("async_payment_succeeded", bank, "paid");
+    await send("refund.created", duplicate);
+    // By hand in the Stripe Dashboard, in part, and it bounces
+    const byHand = { id: `re_hand_${tag}`, amount: 12550, reason: null, payment_intent: "pi_1" };
+    await send("refund.created", byHand);
+    await send("refund.failed", byHand);
+    // A subscription's refund, when both use one Stripe account
+    listSessions.mockResolvedValue({ data: [{ metadata: {} }] });
+    await send("refund.created", { ...byHand, id: `re_sub_${tag}` });
+    expect(await history()).toEqual([
+      "Stripe couldn't refund $125.50 to the tenant: January 1970",
+      "Stripe refunded $125.50 to the tenant: January 1970",
+      "Stripe refunded $500 to the tenant, as a second payment: January 1970",
+      `${ten} paid online by bank: January 1970, $500`,
+      ...before,
+    ]);
+
+    // By hand, with the manager's name. Nothing of the other lease's.
+    as(other.all.id);
+    expect(await markPaymentPaid(other.payment.id, {}, form({ method: "check" }))).toEqual({ ok: true });
+    expect(await markPaymentPaid(other.payment.id, {}, form({ method: "cash" }))).toMatchObject({ error: "Already marked as paid." });
+    expect(await history(other)).toEqual([`${signedIn.name} marked as paid: January 1970, $500 (check)`]);
+
+    // Paid before this was kept: made up from the charge
+    await prisma.paymentEvent.deleteMany({ where: { leaseId: other.lease.id } });
+    expect(await history(other)).toEqual(["A manager marked as paid: January 1970, $500 (check)"]);
+
+    // A failed payment stays in the history of a charge that is cancelled
+    const fee = await prisma.payment.create({
+      data: {
+        leaseId: w.lease.id, amount: 40, dueDate: new Date(), stripeSessionId: `cs_fee_${tag}`, status: "PROCESSING",
+        oneOff: { create: { leaseId: w.lease.id, description: "New key", amount: 40, dueDate: new Date(), addedByName: "Pat" } },
+      },
+    });
+    await tell("async_payment_failed", fee.stripeSessionId!);
+    as(w.all.id);
+    expect(await cancelCharge(fee.id, {})).toEqual({ ok: true });
+    expect(await history()).toContain(`${ten} made a bank payment that failed: New key, $40`);
     vi.stubEnv("STRIPE_SECRET_KEY", "");
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
   });
