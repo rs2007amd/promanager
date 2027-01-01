@@ -34,7 +34,7 @@ export default async function LoginPage({
     : [];
 
   return (
-    <main className="grid min-h-screen flex-1 lg:grid-cols-2">
+    <main className="grid flex-1 lg:grid-cols-2">
       {/* Brand panel */}
       <section className="relative hidden overflow-hidden bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div

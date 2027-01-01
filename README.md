@@ -176,6 +176,17 @@ Setting it up in Stripe (test mode first):
 Going from test to live mode means making all of this again in live mode and changing the three variables. Subscriptions
 made in test mode then no longer count, so those companies are treated as not subscribed.
 
+## Terms and Privacy Policy
+
+`/terms` and `/privacy` are linked in the footer of every page, and signing up requires agreeing to them. Both are marked as
+drafts. Before opening sign-up:
+
+1. Fill in the business name, contact email, mailing address and governing state in `lib/legal.ts`.
+2. Have a lawyer review both pages, and change `LEGAL_UPDATED` when a text changes. The history keeps that date with each sign-up.
+3. Set `LEGAL_DRAFT` to `false`. A test fails if a placeholder is left.
+
+They describe what the app does, so a change to plans, data, or outside services may need a change there too.
+
 ## Contractors and visits
 
 - Each company has its own contractors, shared by its managers. Someone with past jobs is hidden when removed, not deleted.

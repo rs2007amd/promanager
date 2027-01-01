@@ -24,7 +24,7 @@ export default async function TwoStepPage({
   const callbackUrl = typeof raw === "string" ? raw : undefined;
 
   return (
-    <main className="flex min-h-screen flex-1 items-center justify-center px-4 py-12">
+    <main className="flex flex-1 items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm space-y-8">
         <span className="grid size-11 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/30">
           <LogoIcon className="size-5" />

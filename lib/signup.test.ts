@@ -54,6 +54,15 @@ it("is closed unless it is turned on", async () => {
   expect(later).toHaveLength(0);
 });
 
+it("needs agreement to the terms, also without the browser's check", async () => {
+  for (const agree of ["", "false"]) {
+    const reply = await requestSignup({}, form({ email: "a@x.test", agree }));
+    expect(reply.ok).toBeUndefined();
+    expect(Object.keys(reply.fieldErrors!)).toEqual(["agree"]);
+  }
+  expect(later).toHaveLength(0);
+});
+
 // Needs a real database, so it runs in CI, where a throwaway one is set up
 describe.skipIf(!process.env.CI)("signing up (database)", () => {
   const tag = randomUUID().slice(0, 8);
@@ -63,7 +72,7 @@ describe.skipIf(!process.env.CI)("signing up (database)", () => {
     for (const work of later.splice(0)) await work();
   };
   const ask = async (email: string) => {
-    const reply = await requestSignup({}, form({ email }));
+    const reply = await requestSignup({}, form({ email, agree: "on" }));
     // Nothing is sent before the reply, or its speed would tell
     expect(sendEmail).not.toHaveBeenCalled();
     await flush();
@@ -101,6 +110,7 @@ describe.skipIf(!process.env.CI)("signing up (database)", () => {
     expect(user).toMatchObject({ name: "Sam Owner", role: "MANAGER", company: { name: `Sam's Homes ${tag}`, ownerId: user.id, onlinePayments: false, plan: { status: "TRIAL", trialClosed: false } } });
     expect(Math.round((user.company!.plan!.trialEndsAt!.getTime() - Date.now()) / 86_400_000)).toBe(30);
     expect(user.company!.events.map((e) => [e.action, e.actorEmail]).sort()).toEqual([["CREATED", email], ["TRIAL_STARTED", email]]);
+    expect(user.company!.events.find((e) => e.action === "CREATED")?.detail).toContain("agreed to the Terms and Privacy Policy of");
     expect(await bcrypt.compare(PASSWORD, user.passwordHash)).toBe(true);
     // Only their own, new company
     expect(await getManagerFilters(user.id)).toMatchObject({ companyId: user.companyId, limited: false });

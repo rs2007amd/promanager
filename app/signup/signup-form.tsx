@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { FormField } from "@/components/form-field";
 import { FormMessage, SubmitButton } from "@/components/form-status";
@@ -23,6 +24,35 @@ export function SignupForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
   return (
     <form action={action} className="space-y-5">
       <FormField label="Work email" name="email" type="email" autoComplete="email" defaultValue={state.values?.email} errors={state.fieldErrors?.email} />
+      <div className="space-y-1.5">
+        <label className="flex items-start gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            name="agree"
+            required
+            defaultChecked={state.values?.agree === "on"}
+            aria-invalid={!!state.fieldErrors?.agree}
+            aria-describedby={state.fieldErrors?.agree ? "agree-error" : undefined}
+            className="mt-0.5 size-4 shrink-0 accent-brand"
+          />
+          {/* In a new tab, so what they typed isn't lost */}
+          <span>
+            I agree to the{" "}
+            <Link href="/terms" target="_blank" className="link">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" target="_blank" className="link">
+              Privacy Policy
+            </Link>
+          </span>
+        </label>
+        {state.fieldErrors?.agree && (
+          <p id="agree-error" className="field-error">
+            {state.fieldErrors.agree[0]}
+          </p>
+        )}
+      </div>
       {botCheck.widget}
       <FormMessage error={state.error} />
       <SubmitButton pending={pending} disabled={!botCheck.ready} label="Start free trial" pendingLabel="Sending..." className="btn btn-primary w-full py-3" />
