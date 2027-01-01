@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
 import { refreshVerifying } from "@/lib/bank-verification";
 import { getChargeHistory, methodLabel, money, nameCharges } from "@/lib/charges";
+import { getPaymentHistory } from "@/lib/payment-history";
 import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { isOverdue } from "@/lib/time-zone";
@@ -34,11 +35,13 @@ export default async function LeasePage({
   });
   if (!lease) notFound();
 
-  const [names, readOnly, history] = await Promise.all([
+  const [names, readOnly, charges] = await Promise.all([
     nameCharges(lease.payments),
     isReadOnly(mine.companyId),
     getChargeHistory(lease.id),
   ]);
+  const payments = await getPaymentHistory(lease.id, lease.tenant.user.name, lease.payments, names);
+  const history = [...charges, ...payments].sort((x, y) => y.at.getTime() - x.at.getTime());
 
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });

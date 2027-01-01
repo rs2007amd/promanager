@@ -11,6 +11,7 @@ import { monthStart } from "@/lib/dates";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { firstCharge } from "@/lib/leases";
 import { getArchivedUnits, getPlan } from "@/lib/plans";
+import { markPaidByHand } from "@/lib/payment-history";
 import { prisma } from "@/lib/prisma";
 import { takeAttempt, type Limit } from "@/lib/rate-limit";
 import { closeCheckoutSession, getStripe } from "@/lib/stripe";
@@ -262,13 +263,14 @@ export async function markPaymentPaid(
   formData: FormData
 ): Promise<FormState> {
   const mine = await requireManagerFilters();
+  const { user } = await requireManager();
 
   const method = z.enum(PAYMENT_METHODS).safeParse(formData.get("method"));
   if (!method.success) return { error: "Choose a payment method." };
 
   const payment = await prisma.payment.findUnique({
     where: { ...mine.payment, id: paymentId },
-    select: { leaseId: true, status: true, stripeSessionId: true },
+    select: { id: true, leaseId: true, amount: true, periodMonth: true, status: true, stripeSessionId: true },
   });
   if (!payment) return { error: "Charge not found." };
   if (payment.status === "PAID") return { error: "Already marked as paid." };
@@ -276,14 +278,9 @@ export async function markPaymentPaid(
   const refused = await closeOnlinePayment(payment);
   if (refused) return refused;
 
-  // Only marks it if a Stripe payment didn't land in the meantime
-  const updated = await prisma.payment.updateMany({
-    where: { ...mine.payment, id: paymentId, status: { not: "PAID" } },
-    // Without the session, a bank payment that still arrives counts as a second one and is refunded
-    data: { status: "PAID", paidAt: new Date(), method: method.data, stripeSessionId: null },
-  });
+  const marked = await markPaidByHand(payment, method.data, user.name ?? "A manager");
 
   refresh(payment.leaseId);
-  if (updated.count === 0) return { error: "Already marked as paid." };
+  if (!marked) return { error: "Already marked as paid." };
   return { ok: true };
 }

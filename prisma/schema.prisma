@@ -450,25 +450,27 @@ model Lease {
   status          LeaseStatus    @default(PENDING)
   payments        Payment[]
   oneOffCharges   OneOffCharge[]
+  paymentEvents   PaymentEvent[]
 
   @@index([tenantId])
   @@index([unitId, status])
 }
 
 model Payment {
-  id              String        @id @default(cuid())
+  id              String         @id @default(cuid())
   leaseId         String
-  lease           Lease         @relation(fields: [leaseId], references: [id])
-  amount          Decimal       @db.Decimal(10, 2)
+  lease           Lease          @relation(fields: [leaseId], references: [id])
+  amount          Decimal        @db.Decimal(10, 2)
   periodMonth     DateTime? // first day of the month this rent covers; none for a one-off charge
   dueDate         DateTime
   paidAt          DateTime?
   method          String?
-  status          PaymentStatus @default(PENDING)
-  stripeSessionId String?       @unique
-  createdAt       DateTime      @default(now())
+  status          PaymentStatus  @default(PENDING)
+  stripeSessionId String?        @unique
+  createdAt       DateTime       @default(now())
   reminders       ReminderLog[]
   oneOff          OneOffCharge?
+  events          PaymentEvent[]
 
   @@unique([leaseId, periodMonth])
   @@index([status, dueDate])
@@ -494,6 +496,34 @@ model OneOffCharge {
   cancelEmailed   Boolean   @default(false) // whether the tenant was told
 
   @@index([leaseId])
+}
+
+enum PaymentAction {
+  PAID
+  VERIFYING
+  FAILED
+  REFUNDED
+  DUPLICATE_REFUNDED
+  REFUND_FAILED
+}
+
+// What happened to a payment, for the lease's history. See lib/payment-history.ts
+model PaymentEvent {
+  id        String        @id @default(cuid())
+  key       String        @unique // so news that Stripe repeats is kept once
+  action    PaymentAction
+  leaseId   String
+  lease     Lease         @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  paymentId String? // none once the charge is cancelled
+  payment   Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  charge    String // what the charge was for
+  amount    Decimal       @db.Decimal(10, 2)
+  method    String?
+  byName    String? // the manager who recorded it; empty when it was online
+  createdAt DateTime      @default(now())
+
+  @@index([leaseId])
+  @@index([paymentId])
 }
 
 model MaintenanceRequest {

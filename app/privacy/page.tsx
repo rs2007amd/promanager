@@ -43,6 +43,7 @@ export default function PrivacyPage() {
           <li><strong>Rental records:</strong> properties and their addresses, units, leases with their dates, rent and security deposit, and charges with their status and payment method. For charges other than rent, also a description, and who added or cancelled them.</li>
           <li><strong>Maintenance requests:</strong> the title, description and photo a tenant sends, and the status.</li>
           <li><strong>Contractors:</strong> the name, trade and phone number a manager enters, and if they add them, an email address, license number, the date insurance expires, and notes.</li>
+          <li><strong>Payment history:</strong> payments, failed bank payments and refunds on a lease, with the name of a manager who recorded a payment.</li>
           <li><strong>Repair work:</strong> who handles a request, the time of the visit, whether the contractor confirmed it, the notes and photos a contractor adds, when the job was done, what it cost, and a history of these steps with the name of whoever did them.</li>
           <li><strong>Billing:</strong> the company&apos;s plan, trial dates, subscription status and Stripe reference numbers. Not card numbers.</li>
           <li><strong>History:</strong> changes to accounts, companies and plans, with the email address of whoever made them.</li>

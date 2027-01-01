@@ -5,6 +5,9 @@ import { closeCheckoutSession } from "./stripe";
 export type WebhookDeps = {
   db: Pick<PrismaClient, "payment">;
   stripe: Pick<Stripe, "checkout" | "refunds" | "paymentIntents">;
+  // For the lease's history. Both keep the same news once.
+  recordPaid: (paymentId: string) => Promise<void>;
+  recordRefund: (paymentId: string, refund: Stripe.Refund) => Promise<void>;
 };
 
 export type PaidOutcome = "recorded" | "duplicate-event" | "refunded" | "unknown-charge" | "wrong-company";
@@ -15,7 +18,7 @@ export type PaidOutcome = "recorded" | "duplicate-event" | "refunded" | "unknown
 // already paid some other way, the extra payment is refunded automatically.
 export async function handleCheckoutPaid(
   session: Stripe.Checkout.Session,
-  { db, stripe }: WebhookDeps
+  { db, stripe, recordPaid, recordRefund }: WebhookDeps
 ): Promise<PaidOutcome> {
   const paymentId = session.metadata?.paymentId;
   const payment = await db.payment.findUnique({
@@ -54,6 +57,7 @@ export async function handleCheckoutPaid(
           console.error(`[stripe] Could not close session ${payment.stripeSessionId}`, e)
         );
       }
+      await recordPaid(payment.id);
       return "recorded";
     }
   }
@@ -63,7 +67,11 @@ export async function handleCheckoutPaid(
     where: { id: payment.id },
     select: { stripeSessionId: true },
   });
-  if (current?.stripeSessionId === session.id) return "duplicate-event";
+  if (current?.stripeSessionId === session.id) {
+    // In case saving the history failed the first time
+    await recordPaid(payment.id);
+    return "duplicate-event";
+  }
 
   // The charge was already paid (by hand, or on another Checkout page), so this
   // second payment is refunded. The idempotency key means Stripe retries of
@@ -76,10 +84,11 @@ export async function handleCheckoutPaid(
     throw new Error(`[stripe] Paid session ${session.id} has no payment intent to refund`);
   }
 
-  await stripe.refunds.create(
+  const refund = await stripe.refunds.create(
     { payment_intent: paymentIntent, reason: "duplicate" },
     { idempotencyKey: `duplicate-rent-${session.id}` }
   );
+  await recordRefund(payment.id, refund);
   console.warn(
     `[stripe] Refunded duplicate payment: session ${session.id}, charge ${payment.id}`
   );

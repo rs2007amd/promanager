@@ -134,6 +134,8 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
    of the property (from its state and ZIP code, see `lib/time-zone.ts`).
 5. A tenant who types in their bank details by hand has to verify the account on Stripe's page first.
    Until then the charge is `VERIFYING`: still owed, reminded about, and payable by card instead.
+6. The lease's History shows payments, failed bank payments, refunds and accounts to verify (`PaymentEvent`,
+   `lib/payment-history.ts`). A refund made in the Stripe Dashboard appears there too, but the charge stays `PAID`.
 
 Online rent all goes to the site's one Stripe account, so only companies with
 `onlinePayments` have it. New companies don't: their managers mark rent as paid by hand.
@@ -279,7 +281,8 @@ They describe what the app does, so a change to plans, data, or outside services
 4. Create a live Stripe webhook at `https://YOUR-DOMAIN/api/webhooks/stripe`
    subscribed to `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`,
-   `checkout.session.async_payment_failed`, and `checkout.session.expired`.
+   `checkout.session.async_payment_failed`, `checkout.session.expired`,
+   `refund.created` and `refund.failed`.
    Under Settings > Payment methods, turn on **Cards** and **ACH Direct Debit** (US bank
    account). Rent checkout offers only these two, and only while they are on there.
 5. In GitHub, create a `production` environment with a
