@@ -14,7 +14,7 @@ it("says it is a draft for as long as it is one", () => {
 it("covers contractors", () => {
   for (const html of Object.values(pages)) expect(html).toContain("ontractor");
   expect(pages.privacy).toContain("Google Maps");
-  expect(pages.privacy).toContain(`at most ${DAYS_AFTER_VISIT} days after the visit`);
+  expect(pages.privacy).toContain(`for about ${DAYS_AFTER_VISIT} days after the visit`);
 });
 
 it("has no placeholder left once it isn't a draft", () => {

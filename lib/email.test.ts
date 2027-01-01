@@ -54,6 +54,23 @@ describe("sendEmail", () => {
     expect(body.subject).toBe("Rent reminder");
   });
 
+  it("puts links to the Terms and Privacy Policy under every email", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://pm.test/");
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", fetchMock);
+    await sendEmail(message);
+    vi.unstubAllEnvs();
+
+    const { html, text } = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(html).toContain(message.html);
+    expect(text.startsWith(message.text)).toBe(true);
+    for (const page of ["terms", "privacy"]) {
+      expect(html).toContain(`href="https://pm.test/${page}"`);
+      expect(text).toContain(`https://pm.test/${page}`);
+    }
+  });
+
   it("throws when the provider rejects the request", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 403 }));

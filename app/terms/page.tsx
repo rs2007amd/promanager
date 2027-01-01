@@ -44,11 +44,11 @@ export default function TermsPage() {
         <ul>
           <li>Give correct information, and keep your password and sign-in devices to yourself.</li>
           <li>Managers must use two-step login. Tenants can turn it on.</li>
-          <li>The company&apos;s owner decides who its managers are, and should remove people who leave.</li>
+          <li>The company&apos;s owner can invite and remove managers, and should remove people who leave. We can do this for the company as well.</li>
           <li>
             Accounts nobody uses may be turned off: a manager&apos;s after {INACTIVE_DAYS.MANAGER} days, and a
-            tenant&apos;s after {INACTIVE_DAYS.TENANT} days if they have no active or upcoming lease and no unpaid rent.
-            We email a warning at least {WARNING_DAYS} days before. Turning an account off doesn&apos;t delete its records.
+            tenant&apos;s after {INACTIVE_DAYS.TENANT} days if they have no active or upcoming lease and no unpaid charges.
+            We email a warning at least {WARNING_DAYS} days before. Turning an account off doesn&apos;t delete its records, and we can turn it on again.
           </li>
           <li>
             Tell us at <Detail name="email" /> if you think someone else has used your account.
@@ -78,9 +78,9 @@ export default function TermsPage() {
 
       <Section title="5. Free trial and Free plan">
         <ul>
-          <li>A new company gets a free trial of {TRIAL_DAYS} days, with every feature, no limit on units, and no card needed.</li>
+          <li>A new company gets a free trial of {TRIAL_DAYS} days, with no limit on units and no card needed. It has every feature, except that paying rent online isn&apos;t available for every company (see section 2).</li>
           <li>We email the owner before the trial ends. A trial doesn&apos;t turn into a paid subscription by itself.</li>
-          <li>After the trial, a company with {FREE_UNITS} units or fewer moves to the Free plan, which has every feature for up to {FREE_UNITS} units.</li>
+          <li>After the trial, a company with {FREE_UNITS} units or fewer moves to the Free plan, which has the same features for up to {FREE_UNITS} units.</li>
           <li>A company with more units becomes read-only (see section 7), unless it subscribes.</li>
           <li>Archived units don&apos;t count.</li>
         </ul>
@@ -97,7 +97,7 @@ export default function TermsPage() {
             during a month are charged or credited for the rest of that month on your next invoice.
           </li>
           <li>
-            <strong>Renewal.</strong> The subscription renews every month, and your card is charged automatically, until you
+            <strong>Renewal.</strong> The subscription renews every month, and your payment method is charged automatically, until you
             cancel. If you subscribe during your trial, you aren&apos;t charged before the trial ends.
           </li>
           <li>
@@ -113,7 +113,7 @@ export default function TermsPage() {
             subscription ends.
           </li>
           <li>
-            <strong>Payment service.</strong> Stripe handles payments. We never receive your full card number.
+            <strong>Payment service.</strong> Stripe handles payments. We never receive your full card or bank account number.
           </li>
           <li>
             <strong>Price changes.</strong> We will email the owner before a new price applies to an existing subscription,
@@ -129,8 +129,8 @@ export default function TermsPage() {
         </p>
         <ul>
           <li>
-            Managers can still see everything, mark rent as paid, cancel unpaid charges, end leases, reset a tenant&apos;s password, remove managers,
-            and archive or delete units. Repairs keep working in full: managers can handle maintenance requests, plan visits,
+            Managers can still see everything they have access to, mark rent as paid, cancel unpaid one-off charges, end leases, reset a tenant&apos;s password, remove managers,
+            archive units, and delete tenants, units and properties without a history. Monthly rent charges and reminders go on. Repairs keep working in full: managers can handle maintenance requests, plan visits,
             and add, change and remove contractors.
           </li>
           <li>

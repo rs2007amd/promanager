@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { ArrowLeftIcon, EyeIcon, EyeOffIcon, LockIcon, MailIcon } from "@/components/icons";
 import { FormMessage, SubmitButton } from "@/components/form-status";
@@ -108,6 +109,23 @@ export function LoginForm({
         </div>
       )}
     </div>
+  );
+}
+
+// In a new tab, so what they typed isn't lost
+function AgreeNote() {
+  return (
+    <p className="text-center text-sm">
+      By signing in, you agree to our{" "}
+      <Link href="/terms" target="_blank" className="link underline">
+        Terms
+      </Link>{" "}
+      and{" "}
+      <Link href="/privacy" target="_blank" className="link underline">
+        Privacy Policy
+      </Link>
+      .
+    </p>
   );
 }
 
@@ -249,6 +267,7 @@ function PasswordForm({
         pendingLabel="Signing in..."
         className="btn btn-primary w-full py-3"
       />
+      <AgreeNote />
     </form>
   );
 }
@@ -357,6 +376,7 @@ function RequestLinkForm({
         pendingLabel="Sending..."
         className="btn btn-primary w-full py-3"
       />
+      {!reset && <AgreeNote />}
     </form>
   );
 }
