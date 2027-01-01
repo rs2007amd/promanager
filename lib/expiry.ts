@@ -5,7 +5,8 @@ export function startOfDayUtc(date = new Date()): Date {
   );
 }
 
-// A lease is active through its end date and expires the day after
+// A lease is active through its end date and expires the day after. "now" is
+// todayAt() of the property, as the day depends on where it is.
 export function isLeaseExpired(endDate: Date, now = new Date()): boolean {
   return endDate < startOfDayUtc(now);
 }

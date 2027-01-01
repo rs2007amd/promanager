@@ -123,7 +123,8 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
 ## How rent payments work
 
 1. On the 1st of each month, a scheduled job creates one `PENDING` payment
-   per active lease.
+   per active lease. It runs at 11:00 UTC, and the one that ends leases daily at 10:00 UTC, so that
+   the new day has begun in every US state.
 2. The tenant clicks **Pay rent**, and a Stripe Checkout session is created
    from the amount stored in the database.
 3. Stripe sends a webhook after payment, and only the webhook marks a
