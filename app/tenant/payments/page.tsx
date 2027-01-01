@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { refreshVerifying } from "@/lib/bank-verification";
 import { money, nameCharges } from "@/lib/charges";
 import { getTenantCompany } from "@/lib/company-status";
+import { getRefundLabels } from "@/lib/payment-history";
 import { prisma } from "@/lib/prisma";
 import { isOverdue } from "@/lib/time-zone";
 import { createRentCheckout } from "../actions";
@@ -22,7 +23,7 @@ export default async function TenantPayments() {
     }),
     getTenantCompany(session.user.id),
   ]);
-  const names = await nameCharges(payments);
+  const [names, refunds] = await Promise.all([nameCharges(payments), getRefundLabels(payments)]);
   const now = new Date();
 
   return (
@@ -89,7 +90,7 @@ export default async function TenantPayments() {
                     <td data-label="Amount" className="tabular-nums">{money(Number(p.amount))}</td>
                     <td data-label="Due" className="text-muted">{p.dueDate.toLocaleDateString("en-US", { timeZone: "UTC" })}</td>
                     <td data-label="Status">
-                      <StatusBadge status={status} />
+                      <StatusBadge {...(refunds.get(p.id) ?? { status })} />
                       {verifying && <span className="mt-1 block text-xs text-muted">Bank account not verified yet</span>}
                     </td>
                     <td className="text-right">

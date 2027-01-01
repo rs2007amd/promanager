@@ -135,7 +135,8 @@ To turn it off, delete the variable (or set it to `false`) and redeploy again.
 5. A tenant who types in their bank details by hand has to verify the account on Stripe's page first.
    Until then the charge is `VERIFYING`: still owed, reminded about, and payable by card instead.
 6. The lease's History shows payments, failed bank payments, refunds and accounts to verify (`PaymentEvent`,
-   `lib/payment-history.ts`). A refund made in the Stripe Dashboard appears there too, but the charge stays `PAID`.
+   `lib/payment-history.ts`). A refund made in the Stripe Dashboard appears there too. The charge stays `PAID`, so it isn't
+   owed again, and shows as "Refunded" or "Paid · $100 refunded".
 
 Online rent all goes to the site's one Stripe account, so only companies with
 `onlinePayments` have it. New companies don't: their managers mark rent as paid by hand.
