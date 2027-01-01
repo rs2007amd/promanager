@@ -4,14 +4,17 @@ import { auth } from "@/auth";
 import { ArrowRightIcon, CheckIcon, CreditCardIcon, HomeIcon, WrenchIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { refreshVerifying } from "@/lib/bank-verification";
 import { money } from "@/lib/charges";
 import { getTenantCompany } from "@/lib/company-status";
 import { prisma } from "@/lib/prisma";
+import { isOverdue } from "@/lib/time-zone";
 
 export default async function TenantHome() {
   const session = await auth();
   if (session?.user.role !== "TENANT") redirect("/login");
 
+  await refreshVerifying({ lease: { tenant: { userId: session.user.id } } });
   const lease = await prisma.lease.findFirst({
     where: { status: "ACTIVE", tenant: { userId: session.user.id } },
     include: {
@@ -44,7 +47,8 @@ export default async function TenantHome() {
   const processing = lease.payments.filter((p) => p.status === "PROCESSING");
   const unpaid = lease.payments.filter((p) => p.status !== "PROCESSING");
   const nextDue = unpaid[0];
-  const overdue = nextDue ? nextDue.dueDate < new Date() : false;
+  const overdue = nextDue ? isOverdue(nextDue.dueDate, lease.unit.property) : false;
+  const verifying = nextDue?.status === "VERIFYING";
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
@@ -62,6 +66,7 @@ export default async function TenantHome() {
               <p className="text-4xl font-semibold tracking-tight tabular-nums">
                 {money(Number(nextDue.amount))}
               </p>
+              {verifying && <p className="font-medium">Verify your bank account to finish paying</p>}
               {unpaid.length > 1 && (
                 <p className="text-sm text-white/80">+ {unpaid.length - 1} more unpaid</p>
               )}
@@ -70,7 +75,7 @@ export default async function TenantHome() {
               href="/tenant/payments"
               className="btn bg-white text-indigo-700 shadow-sm hover:bg-white/90"
             >
-              <CreditCardIcon /> {company?.canPayOnline ? "Pay now" : "See payments"}
+              <CreditCardIcon /> {verifying ? "Finish paying" : company?.canPayOnline ? "Pay now" : "See payments"}
             </Link>
           </div>
         </section>

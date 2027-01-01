@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatDateTime } from "@/app/admin/format";
 import { ActionButton } from "@/components/action-button";
 import { LockedForm } from "@/components/locked";
+import { LocalTime } from "@/components/local-time";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
-import { getChargeHistory, money, nameCharges } from "@/lib/charges";
+import { refreshVerifying } from "@/lib/bank-verification";
+import { getChargeHistory, methodLabel, money, nameCharges } from "@/lib/charges";
 import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
+import { isOverdue } from "@/lib/time-zone";
 import { addCharge, cancelCharge, endLease, markPaymentPaid } from "../actions";
 import { AddChargeForm } from "./add-charge-form";
 import { MarkPaidForm } from "./mark-paid-form";
@@ -21,6 +23,7 @@ export default async function LeasePage({
   const mine = await requireManagerFilters();
   const { id } = await params;
 
+  await refreshVerifying({ AND: [mine.payment, { leaseId: id }] });
   const lease = await prisma.lease.findUnique({
     where: { ...mine.lease, id },
     include: {
@@ -101,8 +104,8 @@ export default async function LeasePage({
               </thead>
               <tbody>
                 {lease.payments.map((p) => {
-                  const unpaid = p.status === "PENDING" || p.status === "FAILED";
-                  const overdue = unpaid && p.dueDate < now;
+                  const unpaid = p.status === "PENDING" || p.status === "FAILED" || p.status === "VERIFYING";
+                  const overdue = unpaid && isOverdue(p.dueDate, lease.unit.property, now);
                   return (
                     <tr key={p.id}>
                       <td className="font-medium break-words">{names.get(p.id)}</td>
@@ -110,18 +113,19 @@ export default async function LeasePage({
                       <td data-label="Due" className="text-muted">{fmt(p.dueDate)}</td>
                       <td data-label="Status">
                         {p.status === "PAID" ? (
-                          <StatusBadge status="PAID" label={`Paid${p.method ? ` (${p.method})` : ""}`} />
+                          <StatusBadge status="PAID" label={`Paid${p.method ? ` (${methodLabel(p.method)})` : ""}`} />
                         ) : p.status === "PROCESSING" ? (
                           <StatusBadge status="PROCESSING" />
                         ) : (
                           <StatusBadge status={overdue ? "OVERDUE" : "DUE"} />
                         )}
+                        {p.status === "VERIFYING" && <span className="mt-1 block text-xs text-muted">Tenant still has to verify their bank account</span>}
                       </td>
                       <td>
                         {unpaid && (
                           <div className="flex flex-wrap items-start gap-2">
                             <MarkPaidForm action={markPaymentPaid.bind(null, p.id)} />
-                            {!p.periodMonth && (
+                            {!p.periodMonth && p.status !== "VERIFYING" && (
                               <ActionButton
                                 action={cancelCharge.bind(null, p.id)}
                                 label="Cancel charge"
@@ -161,7 +165,7 @@ export default async function LeasePage({
                   <span className="font-medium">{h.who}</span> {h.what}
                 </p>
                 {h.warning && <p className="text-danger">{h.warning}</p>}
-                <p className="text-xs text-muted">{formatDateTime(h.at)}</p>
+                <p className="text-xs text-muted"><LocalTime date={h.at} /></p>
               </li>
             ))}
           </ul>

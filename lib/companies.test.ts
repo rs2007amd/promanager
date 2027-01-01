@@ -45,12 +45,14 @@ import { prisma } from "./prisma";
 import { getManagerProperties, getPropertyManagers } from "./property-access";
 import { sendReminders } from "./send-reminders";
 
-const { signedIn, blob, checkout, closeCheckout, sendEmail } = vi.hoisted(() => ({
+const { signedIn, blob, checkout, closeCheckout, retrieveSession, sendEmail, refund } = vi.hoisted(() => ({
   signedIn: { id: "", role: "MANAGER", name: "Pat" },
   blob: { get: vi.fn(), put: vi.fn() },
   checkout: vi.fn(),
   closeCheckout: vi.fn(),
+  retrieveSession: vi.fn(),
   sendEmail: vi.fn(),
+  refund: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { ...signedIn } }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -65,8 +67,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("@vercel/blob", () => blob);
 vi.mock("./stripe", () => ({
   getStripe: () => ({
-    checkout: { sessions: { create: checkout } },
+    checkout: { sessions: { create: checkout, retrieve: retrieveSession } },
     paymentIntents: { retrieve: async () => ({ payment_method: { type: "us_bank_account" } }) },
+    refunds: { create: refund },
     webhooks: { constructEvent: (body: string) => JSON.parse(body) },
   }),
   closeCheckoutSession: closeCheckout,
@@ -181,6 +184,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     blob.put.mockReset().mockResolvedValue({ url: "https://x.private.blob.vercel-storage.com/maintenance/new.png" });
     checkout.mockReset().mockResolvedValue({ id: `cs_${randomUUID()}`, url: "https://stripe.test" });
     closeCheckout.mockReset().mockResolvedValue("closed");
+    retrieveSession.mockReset().mockResolvedValue({ payment_intent: { status: "processing" } });
     sendEmail.mockReset().mockResolvedValue({ sent: true });
   });
 
@@ -470,6 +474,113 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
   });
 
+  it("asks to verify a bank account typed in by hand, and still counts the charge as owed", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_x");
+    // Overdue for 5 days
+    const w = await build("V", true);
+    const row = () => prisma.payment.findUniqueOrThrow({ where: { id: w.payment.id } });
+    const set = (data: object) => prisma.payment.update({ where: { id: w.payment.id }, data });
+    const tell = async (type: string, id: string, payment_status = "unpaid") => {
+      const object = { id, mode: "payment", payment_status, payment_intent: "pi_1", metadata: { paymentId: w.payment.id, companyId: w.company.id } };
+      return rentWebhook(new Request("http://x", { method: "POST", body: JSON.stringify({ type: `checkout.session.${type}`, data: { object } }), headers: { "stripe-signature": "x" } }));
+    };
+    const waiting = { payment_intent: { status: "requires_action", next_action: { type: "verify_with_microdeposits", verify_with_microdeposits: { hosted_verification_url: "https://verify.test/abc" } } } };
+    const leasePage = () => show(LeasePage({ params: Promise.resolve({ id: w.lease.id }) } as Parameters<typeof LeasePage>[0]));
+    const tenant = () => as(w.tenantUser.id, "TENANT");
+    const bank = `cs_bank_${tag}`;
+    await set({ stripeSessionId: bank });
+
+    // Without an answer from Stripe it sends the event again later
+    retrieveSession.mockRejectedValueOnce(new Error("offline"));
+    await expect(tell("completed", bank)).rejects.toThrow("offline");
+    expect((await row()).status).toBe("PENDING");
+
+    retrieveSession.mockResolvedValue(waiting);
+    await tell("completed", bank);
+    expect((await row()).status).toBe("VERIFYING");
+
+    tenant();
+    let html = await show(TenantPayments());
+    expect(html).toContain("Verify your bank account to finish paying");
+    expect(html).toContain('href="https://verify.test/abc"');
+    expect(html).toContain("Pay by card instead");
+    expect(html).toContain("Overdue");
+    expect(html).not.toContain("Processing");
+    expect(await show(TenantHome())).toContain("Verify your bank account to finish paying");
+
+    // Stripe can't be reached: no link, but the page works
+    retrieveSession.mockRejectedValueOnce(new Error("offline"));
+    html = await show(TenantPayments());
+    expect(html).toContain("Pay by card instead");
+    expect(html).not.toContain("https://verify.test");
+
+    as(w.all.id);
+    html = await leasePage();
+    expect(html).toContain("Overdue");
+    expect(html).toContain("Tenant still has to verify their bank account");
+    expect(await show(ManagerDashboard())).not.toContain("Nothing overdue");
+    sendEmail.mockClear();
+    await sendReminders(new Date(), { id: w.company.id });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail.mock.calls[0][0].text).toContain("Verify your bank account to finish paying");
+
+    // A card page doesn't replace the bank payment before it is paid
+    tenant();
+    const card = `cs_card_${tag}`;
+    checkout.mockResolvedValue({ id: card, url: "https://stripe.test" });
+    await expect(createRentCheckout(w.payment.id)).rejects.toThrow("redirect https://stripe.test");
+    expect(checkout.mock.lastCall![0].allowed_payment_method_types).toEqual(["card"]);
+    expect(checkout.mock.lastCall![0].expires_at).toBeGreaterThan(Date.now() / 1000 + 30 * 60);
+    expect(await row()).toMatchObject({ status: "VERIFYING", stripeSessionId: bank });
+    await tell("completed", card, "paid");
+    expect(await row()).toMatchObject({ status: "PAID", stripeSessionId: card });
+    // Verified after all: the second payment is refunded, and a failure is no news
+    await tell("async_payment_succeeded", bank, "paid");
+    expect(refund).toHaveBeenCalledWith(expect.objectContaining({ payment_intent: "pi_1" }), expect.anything());
+    sendEmail.mockClear();
+    await tell("async_payment_failed", bank);
+    expect((await row()).status).toBe("PAID");
+    expect(sendEmail).not.toHaveBeenCalled();
+
+    // Marked paid by hand, and then the bank payment arrives: refunded as well
+    refund.mockClear();
+    await set({ status: "VERIFYING", stripeSessionId: bank });
+    as(w.all.id);
+    expect(await markPaymentPaid(w.payment.id, {}, form({ method: "check" }))).toEqual({ ok: true });
+    await tell("async_payment_succeeded", bank, "paid");
+    expect(refund).toHaveBeenCalledTimes(1);
+
+    // Verified: processing from then on, and no second payment
+    await set({ status: "VERIFYING", stripeSessionId: bank });
+    retrieveSession.mockResolvedValue({ payment_intent: { status: "processing" } });
+    closeCheckout.mockResolvedValue("completed");
+    expect(await markPaymentPaid(w.payment.id, {}, form({ method: "check" }))).toMatchObject({ error: expect.stringContaining("already paid this online") });
+    tenant();
+    checkout.mockClear();
+    await expect(createRentCheckout(w.payment.id)).rejects.toThrow("already being processed");
+    expect(checkout).not.toHaveBeenCalled();
+    html = await show(TenantPayments());
+    expect(html).toContain("Processing");
+    expect(html).not.toContain("Pay by card instead");
+    expect((await row()).status).toBe("PROCESSING");
+
+    // Never verified: failed, and the tenant hears about it
+    await set({ status: "VERIFYING" });
+    await tell("async_payment_failed", bank);
+    expect((await row()).status).toBe("FAILED");
+    expect(sendEmail).toHaveBeenCalled();
+
+    // Stripe's names of payment methods aren't shown
+    as(w.all.id);
+    for (const [method, label] of [["us_bank_account", "bank"], ["link", "card"], ["card", "card"], ["check", "check"]]) {
+      await set({ status: "PAID", method });
+      expect(await leasePage()).toContain(`Paid (${label})`);
+    }
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
+  });
+
   it("tells the tenant and the property's managers once when a bank payment fails", async () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_x");
@@ -617,6 +728,10 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     as(w.limited.id);
     expect(await cancelCharge(w.payment.id, {})).toMatchObject({ error: expect.stringContaining("not found") });
 
+    // Not while the tenant can still verify a bank account for it
+    await set(id, { status: "VERIFYING", stripeSessionId: `cs_${randomUUID()}` });
+    expect(await cancelCharge(id, {})).toMatchObject({ error: expect.stringContaining("can't be cancelled yet") });
+
     // Not once money is on its way, or while Stripe can't say
     await set(id, { status: "PROCESSING" });
     expect(await cancelCharge(id, {})).toMatchObject({ error: expect.stringContaining("processing") });
@@ -756,7 +871,10 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     await generateRent(now, only);
     await sendReminders(now, only);
     expect([await charges(a), await charges(b)]).toEqual([1, 0]);
-    expect(sendEmail.mock.calls.map(([m]) => m.to)).toEqual([a.tenantUser.email]);
+    // On the 1st of a month others are reminded as well, of the rent just added
+    const reminded = sendEmail.mock.calls.map(([m]) => m.to);
+    expect(reminded).toContain(a.tenantUser.email);
+    expect(reminded).not.toContain(b.tenantUser.email);
 
     // No new managers for it, and admins see what happened
     as(admin, "ADMIN");

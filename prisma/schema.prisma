@@ -30,6 +30,7 @@ enum PaymentStatus {
   FAILED
   REFUNDED
   PROCESSING // a bank payment was sent and hasn't cleared yet
+  VERIFYING // the tenant has to verify their bank account before it is sent, so still owed
 }
 
 enum ReminderKind {

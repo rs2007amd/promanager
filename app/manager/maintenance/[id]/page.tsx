@@ -8,7 +8,7 @@ import { PhoneNumber } from "@/components/phone-number";
 import { PhotoLink } from "@/components/photo-link";
 import { Badge, StatusBadge } from "@/components/status-badge";
 import { WorkHistory } from "@/components/work-history";
-import { formatDateTime } from "@/app/admin/format";
+import { LocalTime } from "@/components/local-time";
 import { requireManagerFilters } from "@/lib/authz";
 import { listContractors } from "@/lib/contractors";
 import { addressOf, getRemovedPhotos } from "@/lib/jobs";
@@ -142,7 +142,7 @@ export default async function RequestPage({ params, searchParams }: Props) {
                   <li key={p.id} className="space-y-2">
                     <PhotoLink src={`/api/job-photos/${p.id}`} alt={`Removed photo ${i + 1}`} />
                     <p className="text-xs break-words text-muted">
-                      Removed by {p.removedByName}, {formatDateTime(p.removedAt)}
+                      Removed by {p.removedByName}, <LocalTime date={p.removedAt} />
                     </p>
                   </li>
                 ))}

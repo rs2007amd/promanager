@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { refuseReadOnly, requireManager, requireManagerFilters } from "@/lib/authz";
+import { getBankStep } from "@/lib/bank-verification";
 import { tellTenantAboutCharge } from "@/lib/charge-email";
 import { money } from "@/lib/charges";
 import { monthStart } from "@/lib/dates";
@@ -206,6 +207,8 @@ async function closeOnlinePayment(payment: { leaseId: string; status: string; st
   if (!payment.stripeSessionId || payment.status === "FAILED") return null;
   let checkout: "closed" | "completed";
   try {
+    // Nothing is paid before the tenant verifies their bank account
+    if (payment.status === "VERIFYING" && !(await getBankStep(payment.stripeSessionId)).sent) return null;
     checkout = await closeCheckoutSession(getStripe(), payment.stripeSessionId);
   } catch {
     return { error: "Couldn't reach Stripe to check for an online payment. Try again." };
@@ -228,6 +231,8 @@ export async function cancelCharge(paymentId: string, _prev: FormState): Promise
   if (!payment?.oneOff) return { error: "Charge not found. It may have been cancelled already." };
   if (payment.status === "PAID") return { error: "This is already paid, so it can't be cancelled." };
   if (payment.status === "PROCESSING") return { error: "The tenant's payment is processing, so this can't be cancelled." };
+  // Stripe can't stop it, and without the charge nothing would refund it
+  if (payment.status === "VERIFYING") return { error: "The tenant started a bank payment and can still verify their account, so this can't be cancelled yet. Stripe ends it after 10 days." };
 
   const refused = await closeOnlinePayment(payment);
   if (refused) return refused;
@@ -277,7 +282,8 @@ export async function markPaymentPaid(
   // Only marks it if a Stripe payment didn't land in the meantime
   const updated = await prisma.payment.updateMany({
     where: { ...mine.payment, id: paymentId, status: { not: "PAID" } },
-    data: { status: "PAID", paidAt: new Date(), method: method.data },
+    // Without the session, a bank payment that still arrives counts as a second one and is refunded
+    data: { status: "PAID", paidAt: new Date(), method: method.data, stripeSessionId: null },
   });
 
   refresh(payment.leaseId);

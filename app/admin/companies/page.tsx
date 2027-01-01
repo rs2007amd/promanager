@@ -8,7 +8,7 @@ import { getDisabledCompanies } from "@/lib/company-status";
 import { isSubscribed, planNames } from "@/lib/plan-rules";
 import { formatDay, getAllPlans } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
-import { formatDateTime } from "../format";
+import { LocalTime } from "@/components/local-time";
 import { changeCompanyStatus, changeTrial, createCompany, updateCompany } from "./actions";
 import { AddCompanyForm, CompanyForm, CompanyStatusForm, TrialForm } from "./company-forms";
 
@@ -76,8 +76,8 @@ export default async function CompaniesPage() {
                     ].join(" · ")}
                   </p>
                   <p className="break-words text-xs text-muted">
-                    Added by: {added ? `${added.actorEmail}, ${formatDateTime(added.createdAt)}` : "Not recorded"}
-                    {disabledAt && ` · Disabled ${formatDateTime(disabledAt)}`}
+                    Added by: {added ? <>{added.actorEmail}, <LocalTime date={added.createdAt} /></> : "Not recorded"}
+                    {disabledAt && <> · Disabled <LocalTime date={disabledAt} /></>}
                   </p>
                   {plan && (
                     <p className="text-sm">
