@@ -267,6 +267,81 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     expect(await prisma.user.findUniqueOrThrow({ where: { id: theirs.id } })).toMatchObject({ email: theirs.email, companyId: b.company.id, passwordHash: "x" });
   });
 
+  it("deletes an invited tenant without touching the account that has the address", async () => {
+    // One of each at the other company: its owner, and a tenant
+    const owner = await addUser("MANAGER", b.company.id);
+    const theirs = await addUser("TENANT", b.company.id);
+    await prisma.company.update({ where: { id: b.company.id }, data: { ownerId: owner.id } });
+    for (const { id: userId } of [owner, theirs]) {
+      await prisma.accountState.create({ data: { userId, lastActiveAt: new Date() } });
+      await prisma.passwordChange.create({ data: { userId, changedAt: new Date(), keptSignIn: new Date() } });
+      await prisma.loginToken.create({ data: { userId, tokenHash: `keep-${userId}`, expiresAt: new Date(Date.now() + DAY) } });
+      await prisma.accountEvent.create({ data: { action: "JOINED", userId, userEmail: "x", actorEmail: "x" } });
+    }
+    const snapshot = async () => ({
+      company: await prisma.company.findUniqueOrThrow({ where: { id: b.company.id }, include: { plan: true, properties: true } }),
+      people: await prisma.user.findMany({
+        where: { companyId: b.company.id },
+        orderBy: { id: "asc" },
+        include: { tenant: true, accountState: true, passwordChange: true, loginTokens: true, twoStep: true, events: true, companiesOwned: true, managerLimit: true, propertyAccess: true },
+      }),
+    });
+    const before = await snapshot();
+    expect(before.people.length).toBeGreaterThanOrEqual(3);
+
+    for (const { email } of [owner, theirs]) {
+      // Whether the page knew of a login or not, and after cancelling too
+      for (const [hadLogin, cancel] of [[false, false], [true, false], [false, true]]) {
+        as(a.manager);
+        expect(await invite(email!)).toMatchObject({ ok: true });
+        const { id, userId } = await tenantAt(email!);
+        expect([owner.id, theirs.id]).not.toContain(userId);
+        const page = await show(TenantPage(params(id)));
+        expect(page).toContain("no PropManager account is deleted");
+        expect(page).not.toContain("their login");
+        if (cancel) await cancelTenantInvite(id, {});
+        await expect(deleteTenant(id, hadLogin, {})).rejects.toThrow("redirect /manager/tenants");
+        expect(await prisma.user.count({ where: { id: userId } })).toBe(0);
+        expect(await prisma.tenantInvitation.count({ where: { tenantId: id } })).toBe(0);
+        expect(await snapshot()).toEqual(before);
+      }
+    }
+  });
+
+  it("only speaks of deleting a login when there is one", async () => {
+    const { id, token } = await invited();
+    const name = `Gus ${randomUUID()}`;
+    await createTenant({}, form({ how: "without", name, phone: "", email: "" }));
+    const without = await prisma.tenant.findFirstOrThrow({ where: { user: { name } } });
+    const expectNone = async (tenantId: string, badge: string) => {
+      const html = await show(TenantPage(params(tenantId)));
+      expect(html).toContain(badge);
+      expect(html).toContain("no PropManager account is deleted");
+      expect(html).not.toContain("and their login");
+    };
+    await expectNone(without.id, "No login");
+    await expectNone(id, "Invited");
+    await expire(id);
+    await expectNone(id, "Invitation expired");
+    await cancelTenantInvite(id, {});
+    await expectNone(id, "cancelled");
+    expect(await sendTenantInvitation(id, {})).toMatchObject({ ok: true });
+    expect(await accept(token)).toMatchObject({ ok: false });
+    expect(await accept(tokenFor((await prisma.tenantInvitation.findUniqueOrThrow({ where: { tenantId: id } })).email))).toMatchObject({ ok: true });
+    expect(await show(TenantPage(params(id)))).toContain("Deletes the tenant and their login");
+  });
+
+  it("doesn't delete a login made after the page was opened", async () => {
+    const { id, userId, token } = await invited();
+    expect(await accept(token)).toMatchObject({ ok: true });
+    as(a.manager);
+    expect(await deleteTenant(id, false, {})).toMatchObject({ error: expect.stringContaining("Reload") });
+    expect(await prisma.user.count({ where: { id: userId } })).toBe(1);
+    expect(await show(TenantPage(params(id)))).toContain("Deletes the tenant and their login");
+    await expect(deleteTenant(id, true, {})).rejects.toThrow("redirect /manager/tenants");
+    expect(await prisma.user.count({ where: { id: userId } })).toBe(0);
+  });
+
   it("says so only for a tenant this manager can see", async () => {
     const mine = await addUser("TENANT", a.company.id);
     expect((await invite(mine.email!)).fieldErrors?.email).toEqual([expect.stringContaining(mine.name)]);
@@ -478,7 +553,7 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     await disableUnused(new Date(Date.now() + 1000 * DAY), { id: userId });
     expect(mailsTo(email)).toEqual([]);
     as(a.manager);
-    await expect(deleteTenant(id, {})).rejects.toThrow("redirect /manager/tenants");
+    await expect(deleteTenant(id, false, {})).rejects.toThrow("redirect /manager/tenants");
     expect(await prisma.tenantInvitation.count({ where: { tenantId: id } })).toBe(0);
   });
 
