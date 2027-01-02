@@ -9,6 +9,7 @@ const verbs = {
   TWO_STEP_RESET: "reset the two-step login of",
   INVITED: "invited",
   INVITE_CANCELLED: "cancelled the invitation of",
+  INVITE_RESENT: "sent the invitation again to",
   JOINED: "invited, and now joined:",
   REMOVED: "removed",
 } satisfies Record<AccountEvent["action"], string>;
@@ -48,6 +49,7 @@ const details: Partial<Record<AccountEvent["action"], string>> = {
   ACCESS_CHANGED: "Access",
   INVITED: "To",
   INVITE_CANCELLED: "Company",
+  INVITE_RESENT: "To",
   JOINED: "Company",
   REMOVED: "Company",
 };

@@ -11,6 +11,7 @@ import { getChargeHistory, methodLabel, money, nameCharges } from "@/lib/charges
 import { getPaymentHistory, getRefundLabels } from "@/lib/payment-history";
 import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
+import { getContact } from "@/lib/tenant-contact";
 import { isOverdue } from "@/lib/time-zone";
 import { addCharge, cancelCharge, endLease, markPaymentPaid } from "../actions";
 import { AddChargeForm } from "./add-charge-form";
@@ -28,25 +29,26 @@ export default async function LeasePage({
   const lease = await prisma.lease.findUnique({
     where: { ...mine.lease, id },
     include: {
-      tenant: { include: { user: { select: { name: true, email: true } } } },
       unit: { include: { property: true } },
       payments: { orderBy: { dueDate: "desc" } },
     },
   });
   if (!lease) notFound();
 
+  const tenant = await getContact(lease.tenantId);
   const [names, readOnly, charges, refunds] = await Promise.all([
     nameCharges(lease.payments),
     isReadOnly(mine.companyId),
     getChargeHistory(lease.id),
     getRefundLabels(lease.payments),
   ]);
-  const payments = await getPaymentHistory(lease.id, lease.tenant.user.name, lease.payments, names);
+  const payments = await getPaymentHistory(lease.id, tenant.name, lease.payments, names);
   const history = [...charges, ...payments].sort((x, y) => y.at.getTime() - x.at.getTime());
 
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
   const now = new Date();
+  const canEmail = !!tenant.email;
 
   const facts: { label: string; value: React.ReactNode }[] = [
     {
@@ -54,9 +56,10 @@ export default async function LeasePage({
       value: (
         <>
           <Link href={`/manager/tenants/${lease.tenantId}`} className="link">
-            {lease.tenant.user.name}
+            {tenant.name}
           </Link>
-          <span className="block truncate text-xs font-normal text-muted">{lease.tenant.user.email}</span>
+          {tenant.email !== tenant.name && <span className="block truncate text-xs font-normal text-muted">{tenant.email ?? "No email"}</span>}
+          {tenant.status !== "JOINED" && <span className="mt-1 block"><StatusBadge status={tenant.status} /></span>}
         </>
       ),
     },
@@ -136,7 +139,7 @@ export default async function LeasePage({
                                 action={cancelCharge.bind(null, p.id)}
                                 label="Cancel charge"
                                 size="sm"
-                                confirmMessage={`Cancel the charge "${names.get(p.id)}" (${money(Number(p.amount))})? The tenant gets an email. This can't be undone.`}
+                                confirmMessage={`Cancel the charge "${names.get(p.id)}" (${money(Number(p.amount))})? ${canEmail ? "The tenant gets an email." : "We can't email this tenant, so please tell them."} This can't be undone.`}
                               />
                             )}
                           </div>
@@ -154,7 +157,7 @@ export default async function LeasePage({
       <section className="card max-w-2xl space-y-4">
         <div className="space-y-1">
           <h2 className="section-title">Add a charge</h2>
-          <p className="text-sm text-muted">For something other than the monthly rent. The tenant gets an email, sees it with their rent and pays it the same way.</p>
+          <p className="text-sm text-muted">For something other than the monthly rent. {tenant.hasLogin ? "The tenant gets an email, sees it with their rent and pays it the same way." : canEmail ? "The tenant gets an email, and can see it here once they accept the invitation." : "We can't email this tenant, so please tell them about it."}</p>
         </div>
         <LockedForm locked={readOnly}>
           <AddChargeForm action={addCharge.bind(null, lease.id)} />

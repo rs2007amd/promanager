@@ -11,7 +11,7 @@ import { GET as getPhoto } from "@/app/api/photos/[id]/route";
 import { POST as rentWebhook } from "@/app/api/webhooks/stripe/route";
 import { addCharge, cancelCharge, createLease, endLease, markPaymentPaid } from "@/app/manager/leases/actions";
 import LeasePage from "@/app/manager/leases/[id]/page";
-import NewLeasePage from "@/app/manager/leases/new/page";
+import LeaseFormPage from "@/app/manager/leases/new/page";
 import LeasesPage from "@/app/manager/leases/page";
 import { completeRequest } from "@/app/manager/maintenance/actions";
 import ManagerMaintenance from "@/app/manager/maintenance/page";
@@ -58,6 +58,7 @@ const { signedIn, blob, checkout, closeCheckout, retrieveSession, listSessions, 
   refund: vi.fn(async () => ({ id: `re_${Math.random()}`, amount: 50000, reason: "duplicate" })),
 }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { ...signedIn } }) }));
+const NewLeasePage = () => LeaseFormPage({ searchParams: Promise.resolve({}) });
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
@@ -198,7 +199,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     await prisma.lease.deleteMany({ where: { unit: { property } } });
     await prisma.property.deleteMany({ where: property });
     await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: `${tag}.test` } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: `${tag}.test` } } });
+    await prisma.user.deleteMany({ where: { OR: [{ email: { endsWith: `${tag}.test` } }, { tenant: { invitation: { email: { endsWith: `${tag}.test` } } } }] } });
     await prisma.company.deleteMany({ where: { name: { endsWith: tag } } });
     vi.unstubAllEnvs();
     await prisma.$disconnect();
@@ -224,7 +225,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
         as(manager);
         expect(await updateProperty(them.property.id, {}, form(place))).toMatchObject(notFound);
         expect(await deleteProperty(them.property.id, {})).toMatchObject(notFound);
-        expect(await sharePropertyWithManager(them.property.id, {}, form({ email: me.limited.email }))).toMatchObject(notFound);
+        expect(await sharePropertyWithManager(them.property.id, {}, form({ email: me.limited.email! }))).toMatchObject(notFound);
         expect(await removeManagerFromProperty(them.property.id, them.limited.id, {})).toMatchObject(notFound);
         expect(await createUnit(them.property.id, {}, form(unitValues))).toMatchObject(notFound);
         expect(await updateUnit(them.vacant.id, {}, form(unitValues))).toMatchObject(notFound);
@@ -286,7 +287,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     const share = async (email: string) => (await sharePropertyWithManager(a.property.id, {}, form({ email }))).fieldErrors;
     const unknown = await share(`nobody@${tag}.test`);
     expect(unknown?.email).toEqual([expect.stringContaining("No active manager in your company")]);
-    for (const manager of [b.all, b.limited]) expect(await share(manager.email)).toEqual(unknown);
+    for (const manager of [b.all, b.limited]) expect(await share(manager.email!)).toEqual(unknown);
     expect(await getManagerProperties(b.limited.id)).toEqual([b.property.id]);
   });
 
@@ -306,9 +307,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     expect(await prisma.property.findFirstOrThrow({ where: { name } })).toMatchObject({ companyId: b.company.id });
     const email = `new@${tag}.test`;
     expect(await createTenant({}, form({ name: "New", email, phone: "", companyId: a.company.id }))).toMatchObject({ ok: true });
-    expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({ companyId: b.company.id });
-    // Someone else's tenant can't be added a second time
-    expect((await createTenant({}, form({ name: "Ten", email: a.tenantUser.email, phone: "" }))).fieldErrors?.email).toBeTruthy();
+    expect(await prisma.user.findFirstOrThrow({ where: { tenant: { invitation: { email } } } })).toMatchObject({ companyId: b.company.id });
   });
 
   it("shows a photo only to its company's managers and the tenant who sent it", async () => {

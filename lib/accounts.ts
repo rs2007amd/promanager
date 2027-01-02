@@ -159,6 +159,9 @@ export async function getRemoved(userIds: string[]): Promise<Set<string>> {
   }
 }
 
+// For the history. A tenant may have no address, see lib/tenant-contact.ts
+const labelFor = (user: { name: string; email: string | null }) => user.email ?? (user.name || "A tenant without a name");
+
 export type ChangeResult = "ok" | "not_found" | "self" | "not_admin" | "unchanged";
 
 // Disables or enables an account and records who did it
@@ -177,7 +180,7 @@ export async function setAccountDisabled(input: {
     // Admins take turns here. Otherwise two admins disabling each other at the
     // same moment could leave nobody able to sign in.
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "role" = 'ADMIN' ORDER BY "id" FOR UPDATE`;
-    const select = { id: true, email: true, role: true, accountState: { select: { disabledAt: true } } } as const;
+    const select = { id: true, name: true, email: true, role: true, accountState: { select: { disabledAt: true } } } as const;
     const actor = await tx.user.findUnique({ where: { id: actorId }, select });
     if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
 
@@ -199,8 +202,8 @@ export async function setAccountDisabled(input: {
       data: {
         action: disabled ? "DISABLED" : "ENABLED",
         userId,
-        userEmail: user.email,
-        actorEmail: actor.email,
+        userEmail: labelFor(user),
+        actorEmail: actor.email!,
         reason: input.reason || null,
       },
     });
@@ -222,7 +225,7 @@ export async function resetTwoStep(input: { actorId: string; userId: string; rea
         select: { email: true, role: true, accountState: { select: { disabledAt: true } } },
       });
       if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
-      const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true, role: true } });
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true, role: true } });
       if (!user || user.role === "ADMIN") return "not_found";
 
       // The history can only hold this once this table exists (same migration)
@@ -231,7 +234,7 @@ export async function resetTwoStep(input: { actorId: string; userId: string; rea
       if (count === 0) return "not_set_up";
       await endSessions(tx, userId, null);
       await tx.accountEvent.create({
-        data: { action: "TWO_STEP_RESET", userId, userEmail: user.email, actorEmail: actor.email, reason: input.reason || null },
+        data: { action: "TWO_STEP_RESET", userId, userEmail: labelFor(user), actorEmail: actor.email!, reason: input.reason || null },
       });
       return "ok";
     });

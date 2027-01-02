@@ -22,7 +22,6 @@ export async function getDashboardStats(mine: ManagerFilters) {
         include: {
           lease: {
             include: {
-              tenant: { include: { user: { select: { name: true, email: true } } } },
               unit: { include: { property: { select: { name: true, state: true, zip: true } } } },
             },
           },

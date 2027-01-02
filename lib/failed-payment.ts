@@ -2,6 +2,7 @@ import { nameCharges } from "./charges";
 import { sendEmail } from "./email";
 import { build } from "./invite-email";
 import { prisma } from "./prisma";
+import { getContact } from "./tenant-contact";
 
 // Tells the tenant, and every active manager who has the property, that a bank
 // payment failed. Days have passed since the tenant sent it, so nobody
@@ -14,13 +15,13 @@ export async function tellPaymentFailed(sessionId: string): Promise<void> {
       include: {
         lease: {
           include: {
-            tenant: { select: { user: { select: { name: true, email: true } } } },
             unit: { include: { property: { include: { company: { include: { disabled: true } } } } } },
           },
         },
       },
     });
-    const { tenant, unit } = payment.lease;
+    const { tenantId, unit } = payment.lease;
+    const tenant = await getContact(tenantId);
     const { property } = unit;
     const { company } = property;
 
@@ -32,7 +33,7 @@ export async function tellPaymentFailed(sessionId: string): Promise<void> {
     const site = (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || "http://localhost:3000").replace(/\/+$/, "");
     const canPay = company.onlinePayments && !company.disabled;
 
-    await trySend(tenant.user.email, build(
+    if (tenant.email) await trySend(tenant.email, build(
       `Your ${isRent ? "rent " : ""}payment failed: ${money} for ${label}`,
       [
         `Your bank payment of ${money} for ${label} ${unpaid}`,
@@ -55,15 +56,15 @@ export async function tellPaymentFailed(sessionId: string): Promise<void> {
       select: { email: true },
     });
     const news = build(
-      `${isRent ? "Rent payment" : "Payment"} failed: ${tenant.user.name}, ${label}`,
+      `${isRent ? "Rent payment" : "Payment"} failed:: ${tenant.name}, ${label}`,
       [
-        `The bank payment of ${money} from ${tenant.user.name} for ${label} ${unpaid}`,
+        `The bank payment of ${money} from ${tenant.name} for ${label} ${unpaid}`,
         home,
         canPay ? "We told the tenant, who can pay again online. You can also record a payment yourself." : "We told the tenant. You can record a payment yourself.",
       ],
       { label: "See the lease", url: `${site}/manager/leases/${payment.leaseId}` }
     );
-    for (const { email } of managers) await trySend(email, news);
+    for (const { email } of managers) await trySend(email!, news);
   } catch (error) {
     console.error("Nobody could be told about a failed rent payment", sessionId, error);
   }

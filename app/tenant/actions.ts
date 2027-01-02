@@ -66,8 +66,8 @@ export async function createRentCheckout(paymentId: string) {
     // shortest time is 30 minutes.
     ...(cardInstead && { expires_at: Math.floor(Date.now() / 1000) + 31 * 60 }),
     wallet_options: { link: { display: "never" } },
-    // The tenant's, also when a manager opens the page
-    customer_email: payment.lease.tenant.user.email,
+    // The tenant's, also when a manager opens the page. They may have none yet.
+    customer_email: payment.lease.tenant.user.email ?? undefined,
     line_items: [
       {
         quantity: 1,

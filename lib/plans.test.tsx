@@ -68,7 +68,7 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
   const inDays = (days: number) => new Date(Date.now() + days * DAY);
   let next = 0;
   let fake: ReturnType<typeof fakeStripe>;
-  let admin: { id: string; email: string };
+  let admin: { id: string; email: string | null };
 
   const as = (id: string, role = "MANAGER") => Object.assign(signedIn, { id, role });
   const addUser = (role: "ADMIN" | "MANAGER" | "TENANT", companyId: string | null) =>
@@ -264,10 +264,10 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
         unit: await unit(w.units[0].id),
         archivedUnit: await unit(old.id),
         tenants: await show(TenantsPage()),
-        newTenant: await show(NewTenantPage()),
+        newTenant: await show(NewTenantPage({ searchParams: Promise.resolve({}) })),
         tenant: await show(TenantPage({ params: Promise.resolve({ id: tenant.id }) })),
         leases: await show(LeasesPage()),
-        newLease: await show(NewLeasePage()),
+        newLease: await show(NewLeasePage({ searchParams: Promise.resolve({}) })),
         team: await show(TeamPage()),
         byAdmin,
       };
@@ -282,8 +282,8 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
       unit: ["Save changes", "Archive unit", "Delete unit"],
       archivedUnit: ["Save changes", "Restore unit", "Delete unit"],
       tenants: ["Add tenant"],
-      newTenant: ["Create tenant"],
-      tenant: ["Save changes", "Reset password", "Delete tenant"],
+      newTenant: ["Send invitation"],
+      tenant: ["Save changes", "Send invitation", "Reset password", "Delete tenant"],
       leases: ["New lease"],
       newLease: ["Create lease"],
       team,

@@ -2,6 +2,7 @@ import { money } from "./charges";
 import { sendEmail } from "./email";
 import { build } from "./invite-email";
 import { prisma } from "./prisma";
+import { getContact, noLoginYet } from "./tenant-contact";
 
 // Tells the tenant that a one-off charge was added or cancelled. Returns whether
 // the email was sent, and never throws: the charge itself is already saved.
@@ -11,13 +12,14 @@ export async function tellTenantAboutCharge(
   charge: { description: string; amount: number; dueDate: Date }
 ): Promise<boolean> {
   try {
-    const { tenant, unit } = await prisma.lease.findUniqueOrThrow({
+    const { tenantId, unit } = await prisma.lease.findUniqueOrThrow({
       where: { id: leaseId },
       include: {
-        tenant: { select: { user: { select: { email: true } } } },
         unit: { include: { property: { include: { company: { select: { name: true, onlinePayments: true } } } } } },
       },
     });
+    const contact = await getContact(tenantId);
+    if (!contact.email) return false;
     const { company } = unit.property;
     const amount = money(charge.amount);
     const due = charge.dueDate.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
@@ -29,12 +31,12 @@ export async function tellTenantAboutCharge(
       news === "added"
         ? build(
             `New charge: ${amount} for ${charge.description}`,
-            [`${company.name} added a charge to your account.`, ...details, ...(company.onlinePayments ? [] : [`Please pay ${company.name} directly.`])],
-            { label: company.onlinePayments ? "Pay now" : "View your payments", url },
+            [`${company.name} added a charge to your account.`, ...details, ...(company.onlinePayments ? [] : [`Please pay ${company.name} directly.`]), ...(contact.hasLogin ? [] : [noLoginYet(company.name)])],
+            contact.hasLogin ? { label: company.onlinePayments ? "Pay now" : "View your payments", url } : undefined,
             questions
           )
         : build(`Charge cancelled: ${amount} for ${charge.description}`, [`${company.name} cancelled this charge. You don't need to pay it.`, ...details], undefined, questions);
-    return (await sendEmail({ to: tenant.user.email, ...message })).sent;
+    return (await sendEmail({ to: contact.email, ...message })).sent;
   } catch (error) {
     console.error("The tenant could not be told about a charge", leaseId, error);
     return false;

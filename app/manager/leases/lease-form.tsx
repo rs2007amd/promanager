@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { FormField } from "@/components/form-field";
 import { FormMessage, SubmitButton } from "@/components/form-status";
@@ -10,10 +11,12 @@ type Option = { value: string; label: string };
 export function LeaseForm({
   action,
   tenants,
+  tenantId,
   units,
 }: {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   tenants: Option[];
+  tenantId?: string; // chosen from the start
   units: Option[];
 }) {
   const [state, formAction, pending] = useActionState(action, {});
@@ -22,13 +25,21 @@ export function LeaseForm({
 
   return (
     <form action={formAction} className="space-y-5">
-      <FormField
-        label="Tenant"
-        name="tenantId"
-        options={[{ value: "", label: "Choose a tenant..." }, ...tenants]}
-        defaultValue={value("tenantId")}
-        errors={errors("tenantId")}
-      />
+      <div className="space-y-2">
+        <FormField
+          label="Tenant"
+          name="tenantId"
+          options={[{ value: "", label: "Choose a tenant..." }, ...tenants]}
+          defaultValue={value("tenantId") ?? tenantId}
+          errors={errors("tenantId")}
+        />
+        <p className="text-sm text-muted">
+          Not in the list?{" "}
+          <Link href="/manager/tenants/new?next=lease" className="link">
+            Invite tenant
+          </Link>
+        </p>
+      </div>
       <FormField
         label="Unit"
         name="unitId"

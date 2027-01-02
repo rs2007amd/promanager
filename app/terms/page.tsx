@@ -135,7 +135,7 @@ export default function TermsPage() {
           </li>
           <li>
             They can&apos;t add or edit properties, units, tenants or leases, add charges to a lease, restore archived units, share properties with
-            other managers, or invite managers.
+            other managers, or invite managers or tenants.
           </li>
           <li>
             Tenants can still use their accounts as before, including paying online where that is available. Contractors&apos;

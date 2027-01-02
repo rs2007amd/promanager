@@ -173,7 +173,7 @@ export default async function PropertyPage({
               them later.
             </p>
             <LockedForm locked={readOnly}>
-              <ShareForm action={sharePropertyWithManager.bind(null, property.id)} managers={choices} />
+              <ShareForm action={sharePropertyWithManager.bind(null, property.id)} managers={choices.map((m) => ({ name: m.name, email: m.email! }))} />
             </LockedForm>
           </section>
 

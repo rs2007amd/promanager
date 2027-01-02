@@ -70,7 +70,7 @@ export async function resetPassword(input: { token: unknown; next: string; confi
     if (user.accountState?.disabledAt) return expired;
     await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
     await endSessions(tx, user.id, null);
-    return { ok: true, email: user.email };
+    return { ok: true, email: user.email! };
   });
 }
 
@@ -92,6 +92,12 @@ export async function checkCurrentPassword(userId: string, password: string): Pr
   if ("problem" in result) return result.problem;
   await clearAttempts(CHANGE_PASSWORD_LIMIT, userId);
   return null;
+}
+
+// Whether they chose a password in the last minutes, so needn't be asked for it
+export async function justChosePassword(userId: string, minutes: number): Promise<boolean> {
+  const since = new Date(Date.now() - minutes * 60_000);
+  return (await prisma.passwordChange.count({ where: { userId, changedAt: { gt: since } } })) > 0;
 }
 
 export async function hasPassword(userId: string): Promise<boolean> {

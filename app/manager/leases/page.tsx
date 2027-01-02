@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
 import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
+import { getContacts } from "@/lib/tenant-contact";
 
 export default async function LeasesPage() {
   const mine = await requireManagerFilters();
@@ -15,10 +16,11 @@ export default async function LeasesPage() {
     where: mine.lease,
     orderBy: [{ status: "asc" }, { startDate: "desc" }],
     include: {
-      tenant: { include: { user: { select: { name: true } } } },
       unit: { include: { property: { select: { name: true } } } },
     },
   });
+
+  const contacts = await getContacts(leases.map((l) => l.tenantId));
 
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
@@ -61,7 +63,7 @@ export default async function LeasesPage() {
             <tbody>
               {leases.map((l) => (
                 <tr key={l.id}>
-                  <td className="font-medium">{l.tenant.user.name}</td>
+                  <td className="font-medium break-words">{contacts.get(l.tenantId)?.name}</td>
                   <td data-label="Property / Unit" className="text-muted">
                     {l.unit.property.name}, {l.unit.unitNumber}
                   </td>

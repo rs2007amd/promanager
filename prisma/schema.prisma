@@ -183,8 +183,10 @@ model CompanyEvent {
 
 model User {
   id                String             @id @default(cuid())
-  name              String
-  email             String             @unique
+  name              String // empty for an invited tenant until someone fills it in
+  // Only a tenant can be without: one who was added without inviting them, or
+  // who hasn't accepted yet. Nobody can sign in to such an account.
+  email             String?            @unique
   passwordHash      String // empty if they never had a password, which no password matches
   role              Role               @default(TENANT)
   createdAt         DateTime           @default(now())
@@ -281,6 +283,7 @@ enum AccountAction {
   TWO_STEP_RESET
   INVITED
   INVITE_CANCELLED
+  INVITE_RESENT
   JOINED
   REMOVED
 }
@@ -427,13 +430,31 @@ model ArchivedUnit {
 }
 
 model Tenant {
-  id       String               @id @default(cuid())
-  userId   String               @unique
-  user     User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  phone    String?
-  leases   Lease[]
-  requests MaintenanceRequest[]
-  addition TenantAddition?
+  id         String               @id @default(cuid())
+  userId     String               @unique
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone      String?
+  leases     Lease[]
+  requests   MaintenanceRequest[]
+  addition   TenantAddition?
+  invitation TenantInvitation?
+}
+
+// A tenant asked by email to set up their account. Gone once accepted. The
+// address is only here until then, so an invitation never takes an address, and
+// one that already has an account looks the same to the manager. Kept when it is
+// cancelled, as it can be all we know of the tenant. See lib/tenant-invites.ts
+model TenantInvitation {
+  tenantId    String    @id
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email       String
+  tokenHash   String    @unique
+  invitedBy   String // the manager's email, for the history
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  cancelledAt DateTime?
+
+  @@index([email])
 }
 
 model Lease {

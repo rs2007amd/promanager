@@ -50,5 +50,5 @@ export async function checkPasswordLogin(input: {
 
   // Only failures count
   await Promise.all([clearAttempts(PASSWORD_LIMIT, subject), ip && refundAttempt(PASSWORD_IP_LIMIT, ip)]);
-  return { ok: true, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
+  return { ok: true, user: { id: user.id, name: user.name, email, role: user.role } };
 }

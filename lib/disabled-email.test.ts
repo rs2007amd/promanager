@@ -61,12 +61,12 @@ describe.skipIf(!process.env.CI)("asking for a link (database)", () => {
     "answers the same for every address, and tells a disabled account by email (%s)",
     async (_kind, action) => {
       const [active, off] = [await add("TENANT"), await disabled()];
-      const expected = await ask(action, active.email);
+      const expected = await ask(action, active.email!);
       expect(sendEmail.mock.calls[0][0].text).toContain("token=");
       expect(await tokens(active.id)).toBe(1);
 
       sendEmail.mockClear();
-      expect(await ask(action, off.email)).toBe(expected);
+      expect(await ask(action, off.email!)).toBe(expected);
       expect(sendEmail).toHaveBeenCalledTimes(1);
       const mail = sendEmail.mock.calls[0][0];
       expect(mail).toMatchObject({ to: off.email, subject: expect.stringContaining("turned off") });
@@ -83,16 +83,16 @@ describe.skipIf(!process.env.CI)("asking for a link (database)", () => {
     const company = `off ${domain}`;
     const [manager, tenant] = [await add("MANAGER", company), await add("TENANT", company)];
     await prisma.disabledCompany.create({ data: { companyId: manager.companyId! } });
-    await ask(requestLoginLink, manager.email);
+    await ask(requestLoginLink, manager.email!);
     expect(sendEmail.mock.calls[0][0].subject).toContain("turned off");
     expect(await tokens(manager.id)).toBe(0);
     sendEmail.mockClear();
-    await ask(requestLoginLink, tenant.email);
+    await ask(requestLoginLink, tenant.email!);
     expect(sendEmail.mock.calls[0][0].text).toContain("token=");
   });
 
   it("can't be used to flood a mailbox, and doesn't count an email that failed", async () => {
-    const { email } = await disabled();
+    const email = (await disabled()).email!;
     sendEmail.mockRejectedValueOnce(new Error("offline"));
     await ask(requestLoginLink, email);
     let sent = 0;

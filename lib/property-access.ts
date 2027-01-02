@@ -128,8 +128,8 @@ export async function setManagerProperties(input: {
         data: {
           action: "ACCESS_CHANGED",
           userId: managerId,
-          userEmail: manager.email,
-          actorEmail: actor.email,
+          userEmail: manager.email!,
+          actorEmail: actor.email!,
           reason: describeAccess(names),
         },
       });
@@ -206,7 +206,7 @@ export async function shareProperty(input: { actorId: string; propertyId: string
         action: "ACCESS_CHANGED",
         userId: manager.id,
         userEmail: email,
-        actorEmail: actor.email,
+        actorEmail: actor.email!,
         reason: `Added ${property.name}, shared by a manager`,
       },
     });
@@ -260,8 +260,8 @@ export async function removeManager(input: {
       data: {
         action: "ACCESS_CHANGED",
         userId: managerId,
-        userEmail: manager.email,
-        actorEmail: actor.email,
+        userEmail: manager.email!,
+        actorEmail: actor.email!,
         reason: `Removed ${property.name}, by the manager who created it`,
       },
     });
@@ -302,9 +302,9 @@ export async function setPropertyCreator(input: {
       const before = property.creator?.user ?? null;
       if ((before?.id ?? null) === managerId) return "unchanged";
 
-      const record = (user: { id: string; email: string }, reason: string) =>
+      const record = (user: { id: string; email: string | null }, reason: string) =>
         tx.accountEvent.create({
-          data: { action: "ACCESS_CHANGED", userId: user.id, userEmail: user.email, actorEmail: actor.email, reason },
+          data: { action: "ACCESS_CHANGED", userId: user.id, userEmail: user.email!, actorEmail: actor.email!, reason },
         });
 
       if (managerId) {

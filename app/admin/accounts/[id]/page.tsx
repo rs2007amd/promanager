@@ -10,6 +10,7 @@ import { disableDate } from "@/lib/inactivity";
 import { prisma } from "@/lib/prisma";
 import { getManagerProperties } from "@/lib/property-access";
 import { roleLabels } from "@/lib/roles";
+import { getContact } from "@/lib/tenant-contact";
 import { LocalTime } from "@/components/local-time";
 import { formatLastActive } from "../../format";
 import { HistoryList } from "../../history-list";
@@ -38,7 +39,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
       company: { select: { name: true, ownerId: true } },
       events: { orderBy: { createdAt: "desc" }, take: 20 },
       // Only whether there is one; admins don't see lease details
-      tenant: { select: { leases: { where: { status: { in: ["ACTIVE", "PENDING"] } }, select: { id: true }, take: 1 } } },
+      tenant: { select: { id: true, leases: { where: { status: { in: ["ACTIVE", "PENDING"] } }, select: { id: true }, take: 1 } } },
     },
   });
   if (!user) notFound();
@@ -64,15 +65,17 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   const disabledAt = user.accountState?.disabledAt;
   const removed = !!disabledAt && (await getRemoved([id])).has(id);
   const isOwner = user.company?.ownerId === id;
+  // A tenant who hasn't set up an account yet, or never will
+  const contact = user.tenant && !user.email ? await getContact(user.tenant.id) : null;
   const hasLease = !!user.tenant?.leases.length;
 
   return (
     <main className="page">
       <PageHeader
-        title={user.name}
-        description={user.email}
+        title={contact?.name ?? user.name}
+        description={user.email ?? (contact?.email === contact?.name ? undefined : contact?.email) ?? "No email"}
         back={{ href: "/admin", label: "All accounts" }}
-        badge={<StatusBadge status={removed ? "REMOVED" : disabledAt ? "DISABLED" : "ACTIVE"} />}
+        badge={<StatusBadge status={removed ? "REMOVED" : disabledAt ? "DISABLED" : (contact?.status ?? "ACTIVE")} />}
       />
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">

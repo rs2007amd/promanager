@@ -36,7 +36,7 @@ export async function runPlans(now = new Date(), only: Prisma.CompanyWhereInput 
   return result;
 }
 
-async function remind(company: { id: string; name: string; owner: { email: string } | null }, now: Date): Promise<number> {
+async function remind(company: { id: string; name: string; owner: { email: string | null } | null }, now: Date): Promise<number> {
   const { id: companyId, name } = company;
   const plan = await prisma.companyPlan.findUniqueOrThrow({ where: { companyId } });
   const which = dueReminder(plan, now);
@@ -47,7 +47,7 @@ async function remind(company: { id: string; name: string; owner: { email: strin
   const { count } = await prisma.companyPlan.updateMany({ where: { companyId, [field]: null }, data: { [field]: now } });
   if (count === 0) return 0;
 
-  const to = company.owner ? [company.owner.email] : await managersOf(companyId);
+  const to = company.owner ? [company.owner.email!] : await managersOf(companyId);
   const message = buildTrialReminder({ company: name, trialEndsAt: plan.trialEndsAt!, units: await countUnits(prisma, companyId), now });
   let sent = 0;
   try {
@@ -64,5 +64,5 @@ async function managersOf(companyId: string) {
     where: { companyId, role: "MANAGER", NOT: { accountState: { disabledAt: { not: null } } } },
     select: { email: true },
   });
-  return rows.map((r) => r.email);
+  return rows.map((r) => r.email!);
 }

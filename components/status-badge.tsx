@@ -26,6 +26,10 @@ const known: Record<string, { label: string; tone: Tone }> = {
   SCHEDULED: { label: "Scheduled", tone: "brand" },
   DISABLED: { label: "Disabled", tone: "danger" },
   REMOVED: { label: "Removed", tone: "danger" },
+  INVITED: { label: "Invited", tone: "brand" },
+  INVITE_EXPIRED: { label: "Invitation expired", tone: "warning" },
+  INVITE_CANCELLED: { label: "Invitation cancelled", tone: "neutral" },
+  NO_LOGIN: { label: "No login", tone: "neutral" },
   COMPLETED: { label: "Completed", tone: "success" },
 };
 

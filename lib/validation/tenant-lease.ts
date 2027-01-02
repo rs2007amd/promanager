@@ -26,6 +26,11 @@ export const tenantSchema = z.object({
   phone: optionalPhone,
 });
 
+// Someone who is invited can fill in their name themselves
+export const invitedTenantSchema = tenantSchema.extend({
+  name: z.string().trim().max(100).refine((v) => v === "" || v.length >= 2, "At least 2 characters"),
+});
+
 export const managerSchema = tenantSchema.pick({ name: true, email: true });
 
 export const leaseSchema = z

@@ -51,6 +51,12 @@ export default function PrivacyPage() {
         </ul>
         <p>This comes from you, from your property manager, or from using PropManager. For contractors, it comes from the property
           manager who added them, and from what they do on the job page.</p>
+        <p>
+          A property manager can add a tenant by inviting them by email. We then keep the email address, and the name and
+          phone number if the manager gave them, from before the tenant has an account. Until the tenant accepts, or the
+          invitation is cancelled, we also send that address news about their rent and charges. A cancelled invitation
+          stays on record with the tenant until the tenant is deleted.
+        </p>
       </Section>
 
       <Section title="3. What we use it for">

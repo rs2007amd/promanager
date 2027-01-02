@@ -216,7 +216,7 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
       expect(later).toHaveLength(1);
       await flush();
       expect(sendEmail).toHaveBeenCalledTimes(1);
-      expect(mailTo(a.manager.email)[0]).toMatchObject({ subject: expect.stringContaining("confirmed the visit"), text: expect.stringContaining(`/manager/maintenance/${request.id}`) });
+      expect(mailTo(a.manager.email!)[0]).toMatchObject({ subject: expect.stringContaining("confirmed the visit"), text: expect.stringContaining(`/manager/maintenance/${request.id}`) });
 
       expect(await addNote(token, {}, form({ note: " " }))).toHaveProperty("error");
       expect(await addNote(token, {}, form({ note: "New washer <b>" }))).toEqual({ ok: true });
@@ -228,7 +228,7 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
       expect(results.filter((r) => r.ok)).toHaveLength(1);
       await flush();
       expect(sendEmail).toHaveBeenCalledTimes(1);
-      expect(mailTo(a.manager.email)[0].subject).toContain("finished the job");
+      expect(mailTo(a.manager.email!)[0].subject).toContain("finished the job");
 
       const after = await stateOf(request.id);
       expect(after.status).toBe("RESOLVED");
@@ -377,7 +377,7 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
       const save = async (values: Record<string, string>) => {
         sendEmail.mockClear();
         const result = await assignRequest(id, {}, form(values));
-        return { result, tenant: mailTo(a.tenant.email), contractor: mailTo(a.contractor.email!), total: sendEmail.mock.calls.length };
+        return { result, tenant: mailTo(a.tenant.email!), contractor: mailTo(a.contractor.email!), total: sendEmail.mock.calls.length };
       };
       const who = a.contractor.id;
 

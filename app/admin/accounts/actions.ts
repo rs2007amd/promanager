@@ -62,7 +62,7 @@ export async function addManager(_prev: FormState, formData: FormData): Promise<
   const actor = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { email: true } });
   let password: string | null;
   try {
-    password = await createManager({ ...parsed.data, companyId: company.id, actorEmail: actor.email, propertyIds });
+    password = await createManager({ ...parsed.data, companyId: company.id, actorEmail: actor.email!, propertyIds });
   } catch (error) {
     if (tablesMissing(error)) return { error: accessMessages.not_ready, values };
     throw error;

@@ -31,7 +31,7 @@ vi.mock("./stripe", () => ({
 }));
 
 // Every action a manager has. A new one has to be put in one of these lists.
-const BLOCKED = ["createProperty", "updateProperty", "sharePropertyWithManager", "createUnit", "updateUnit", "restoreUnit", "createLease", "addCharge", "createTenant", "updateTenant", "sendInvitation", "sendAgain"];
+const BLOCKED = ["createProperty", "updateProperty", "sharePropertyWithManager", "createUnit", "updateUnit", "restoreUnit", "createLease", "addCharge", "createTenant", "updateTenant", "sendTenantInvitation", "sendInvitation", "sendAgain"];
 const ALLOWED = [
   // Getting down to 3 units
   "deleteProperty", "deleteUnit", "archive", "endLease", "deleteTenant",
@@ -40,7 +40,7 @@ const ALLOWED = [
   // Repairs, including finding someone to do them
   "createContractor", "updateContractor", "deleteContractor", "assignRequest", "sendLinkAgain", "completeRequest", "reopenRequest", "deleteJobPhoto",
   // Keeping people out, and paying
-  "removeManagerFromProperty", "cancelInvite", "removeTeamManager", "subscribe", "manageBilling",
+  "removeManagerFromProperty", "cancelInvite", "cancelTenantInvite", "removeTeamManager", "subscribe", "manageBilling",
 ];
 const TENANT = ["submitMaintenanceRequest"];
 
@@ -92,7 +92,13 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
     const invitation = await prisma.invitation.create({
       data: { companyId: company.id, email: `invited@${tag}.test`, tokenHash: randomUUID(), invitedById: owner.id, allProperties: true, expiresAt: new Date(Date.now() + 1e8) },
     });
-    return { company, owner, manager, property, units: property.units, tenant, lease, payment: lease.payments[0], request, invitation };
+    const invited = await prisma.tenant.create({
+      data: {
+        user: { create: { name: "", email: null, passwordHash: "", companyId: company.id } },
+        invitation: { create: { email: `moving-in@${tag}.test`, tokenHash: randomUUID(), invitedBy: owner.email!, expiresAt: new Date(Date.now() + 1e8) } },
+      },
+    });
+    return { invited, company, owner, manager, property, units: property.units, tenant, lease, payment: lease.payments[0], request, invitation };
   }
   let w: Awaited<ReturnType<typeof build>>;
 
@@ -106,7 +112,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
     await prisma.lease.deleteMany({ where: mine });
     await prisma.property.deleteMany({ where: { company: { name: { endsWith: tag } } } });
     await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: `${tag}.test` } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: `${tag}.test` } } });
+    await prisma.user.deleteMany({ where: { OR: [{ email: { endsWith: `${tag}.test` } }, { tenant: { invitation: { email: { endsWith: `${tag}.test` } } } }] } });
     await prisma.company.deleteMany({ where: { name: { endsWith: tag } } });
     await prisma.$disconnect();
   });
@@ -119,7 +125,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
     const tries: Record<(typeof BLOCKED)[number], () => Promise<{ error?: string }>> = {
       createProperty: () => properties.createProperty({}, form(home)),
       updateProperty: () => properties.updateProperty(id, {}, form({ ...home, name: "Changed" })),
-      sharePropertyWithManager: () => properties.sharePropertyWithManager(id, {}, form({ email: w.manager.email })),
+      sharePropertyWithManager: () => properties.sharePropertyWithManager(id, {}, form({ email: w.manager.email! })),
       createUnit: () => properties.createUnit(id, {}, unitForm()),
       updateUnit: () => properties.updateUnit(w.units[1].id, {}, unitForm()),
       restoreUnit: () => properties.restoreUnit(id, w.units[5].id, {}),
@@ -127,6 +133,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
       addCharge: () => leases.addCharge(w.lease.id, {}, form({ description: "Lock change", amount: "75", dueDate: new Date().toISOString().slice(0, 10) })),
       createTenant: () => tenants.createTenant({}, person),
       updateTenant: () => tenants.updateTenant(w.tenant.tenant!.id, {}, person),
+      sendTenantInvitation: () => tenants.sendTenantInvitation(w.invited.id, {}),
       sendInvitation: () => team.sendInvitation(w.company.id, {}, form({ email: `x@${tag}.test`, access: "all" })),
       sendAgain: () => team.sendAgain(w.company.id, w.invitation.id, {}),
     };
@@ -136,6 +143,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
         prisma.property.findMany({ where: { companyId: w.company.id }, include: { units: { include: { archived: true }, orderBy: { id: "asc" } } } }),
         prisma.user.findMany({ where: { companyId: w.company.id }, orderBy: { id: "asc" } }),
         prisma.invitation.findMany({ where: { companyId: w.company.id } }),
+        prisma.tenantInvitation.findMany({ where: { tenantId: w.invited.id } }),
         prisma.lease.count({ where: { unit: { propertyId: id } } }),
         prisma.payment.count({ where: { lease: { unit: { propertyId: id } } } }),
       ]);
@@ -171,6 +179,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
     const oneOff = await prisma.payment.create({ data: { leaseId: w.lease.id, amount: 75, dueDate: due, oneOff: { create: { leaseId: w.lease.id, description: "Lock change", amount: 75, dueDate: due, addedByName: "Pat" } } } });
     expect(await leases.cancelCharge(oneOff.id, {})).toEqual({ ok: true });
     expect(await tenants.resetTenantPassword(w.tenant.tenant!.id, {})).toHaveProperty("message");
+    expect(await tenants.cancelTenantInvite(w.invited.id, {})).toEqual({ ok: true });
     expect(await team.cancelInvite(w.company.id, w.invitation.id, {})).toEqual({ ok: true });
     expect(await team.removeTeamManager(w.company.id, w.manager.id, {})).toEqual({ ok: true });
 

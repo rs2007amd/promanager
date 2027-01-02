@@ -132,7 +132,7 @@ export async function startSubscription(companyId: string, userId: string, now =
       select: { name: true, owner: { select: { email: true } } },
     });
     const customer = await stripe.customers.create(
-      { name, email: owner?.email, metadata: { companyId } },
+      { name, email: owner?.email ?? undefined, metadata: { companyId } },
       { idempotencyKey: `customer-${companyId}-${plan.createdAt.getTime()}` }
     );
     await tx.companyPlan.update({

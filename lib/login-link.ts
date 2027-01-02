@@ -15,10 +15,10 @@ export function isLoginLinkEnabled(): boolean {
 }
 
 // "sign-in" links sign someone in; "reset" links let them choose a new
-// password; "invite" links let them join a company, "signup" links
-// let them start one, and "job" links show a contractor one job. The kind is part of the
+// password; "invite" links let them join a company as a manager, "join" links
+// as a tenant, "signup" links let them start one, and "job" links show a contractor one job. The kind is part of the
 // hash, so none works in place of another.
-export type LinkKind = "sign-in" | "reset" | "invite" | "signup" | "job";
+export type LinkKind = "sign-in" | "reset" | "invite" | "join" | "signup" | "job";
 
 // 32 random bytes: the token goes in the email link, and only its hash is
 // stored in the database.

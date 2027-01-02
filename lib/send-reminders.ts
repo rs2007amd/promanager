@@ -6,6 +6,7 @@ import { startOfDayUtc } from "@/lib/expiry";
 import { buildReminderEmail } from "@/lib/reminder-email";
 import { reminderKindFor } from "@/lib/reminders";
 import { prisma } from "@/lib/prisma";
+import { getContacts, noLoginYet } from "@/lib/tenant-contact";
 import { todayAt } from "@/lib/time-zone";
 
 const DAY_MS = 86_400_000;
@@ -17,6 +18,7 @@ const fmtDate = (d: Date) =>
 // Tenants of a disabled company get none, nor does a charge whose bank payment
 // is still clearing (PROCESSING). If that fails, its reminders go on.
 // A bank account that wasn't verified (VERIFYING) has paid nothing, so those get them too.
+// Tenants who were invited get them at that address, until the invitation is cancelled.
 // Safe to run repeatedly: each kind of reminder is sent once per charge.
 export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereInput = {}) {
   const today = startOfDayUtc(now);
@@ -42,7 +44,6 @@ export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereI
       reminders: { select: { kind: true } },
       lease: {
         include: {
-          tenant: { include: { user: { select: { name: true, email: true } } } },
           unit: {
             include: {
               property: { select: { name: true, state: true, zip: true, company: { select: { name: true, onlinePayments: true } } } },
@@ -53,12 +54,17 @@ export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereI
     },
   });
 
-  const names = await nameCharges(payments);
-  const result = { checked: payments.length, sent: 0, alreadySent: 0, notConfigured: 0, failed: 0 };
+  const [names, contacts] = await Promise.all([nameCharges(payments), getContacts(payments.map((p) => p.lease.tenantId))]);
+  const result = { checked: payments.length, sent: 0, alreadySent: 0, notConfigured: 0, noAddress: 0, failed: 0 };
 
   for (const payment of payments) {
     const kind = reminderKindFor(payment.dueDate, todayAt(payment.lease.unit.property, now));
     if (!kind) continue;
+    const tenant = contacts.get(payment.lease.tenantId);
+    if (!tenant?.email) {
+      result.noAddress++;
+      continue;
+    }
 
     if (payment.reminders.some((r) => r.kind === kind)) {
       result.alreadySent++;
@@ -80,23 +86,25 @@ export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereI
       continue;
     }
 
-    const { tenant, unit } = payment.lease;
+    const { unit } = payment.lease;
+    const company = unit.property.company.name;
     const email = buildReminderEmail({
       kind,
-      tenantName: tenant.user.name,
+      tenantName: tenant.name,
       amount: Number(payment.amount),
       label: names.get(payment.id)!,
       isRent: !!payment.periodMonth,
       dueDateLabel: fmtDate(payment.dueDate),
       unitLabel: `${unit.property.name}, Unit ${unit.unitNumber}`,
-      payUrl: `${baseUrl}/tenant/payments`,
-      companyName: unit.property.company.name,
+      payUrl: tenant.hasLogin ? `${baseUrl}/tenant/payments` : null,
+      note: tenant.hasLogin ? undefined : noLoginYet(company),
+      companyName: company,
       payOnline: unit.property.company.onlinePayments,
       verifyBank: payment.status === "VERIFYING",
     });
 
     try {
-      const { sent } = await sendEmail({ to: tenant.user.email, ...email });
+      const { sent } = await sendEmail({ to: tenant.email, ...email });
       if (sent) {
         result.sent++;
       } else {
