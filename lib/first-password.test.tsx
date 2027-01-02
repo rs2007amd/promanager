@@ -43,7 +43,7 @@ describe.skipIf(!process.env.CI)("setting a first password (database)", () => {
       data: { name: "Pat", email: `${randomUUID()}@${domain}`, passwordHash, role: "MANAGER", companyId: await testCompany(domain) },
     });
     Object.assign(signedIn, { id: user.id, role: "MANAGER", signedInAt: Date.now() - 5000 });
-    return user;
+    return { ...user, email: user.email! };
   };
   const hashOf = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id } })).passwordHash;
   const login = (email: string, password: string) => checkPasswordLogin({ email, password, turnstileToken: null, ip: null });

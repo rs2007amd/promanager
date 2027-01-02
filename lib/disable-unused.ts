@@ -30,8 +30,10 @@ export function toUsage(user: Prisma.UserGetPayload<{ select: typeof usageSelect
 
 // Enabled managers, and enabled tenants who don't need their account: no
 // active or upcoming lease, and no rent left to pay. Not while their company is
-// disabled, when managers can't sign in to show they use it.
+// disabled, when managers can't sign in to show they use it. Without an address
+// there is no account to sign in to yet.
 export const canBeUnused = {
+  email: { not: null },
   company: { disabled: null },
   NOT: { accountState: { disabledAt: { not: null } } },
   OR: [
@@ -79,7 +81,7 @@ export async function disableUnused(now = new Date(), only: Prisma.UserWhereInpu
         const disableAt = disableDate({ ...usage, warnedAt: now }) ?? now;
         const label = disableAt.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "long" });
         const email = buildInactivityEmail({ name: user.name, disableDateLabel: label, loginUrl });
-        const { sent } = await sendEmail({ to: user.email, ...email });
+        const { sent } = await sendEmail({ to: user.email!, ...email });
         if (!sent) {
           result.notConfigured++;
           continue;
@@ -122,7 +124,7 @@ export async function disableIfStillUnused(userId: string, now: Date): Promise<b
       data: {
         action: "DISABLED",
         userId,
-        userEmail: user.email,
+        userEmail: user.email!,
         actorEmail: AUTOMATIC_ACTOR,
         reason: `Not used for ${INACTIVE_DAYS[user.role]} days`,
       },

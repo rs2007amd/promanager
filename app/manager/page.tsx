@@ -7,12 +7,13 @@ import { requireManager, requireManagerFilters } from "@/lib/authz";
 import { getDashboardStats } from "@/lib/dashboard";
 import { money, nameCharges } from "@/lib/charges";
 import { isReadOnly } from "@/lib/plans";
+import { getContacts } from "@/lib/tenant-contact";
 
 export default async function ManagerDashboard() {
   const session = await requireManager();
   const mine = await requireManagerFilters();
   const [stats, readOnly] = await Promise.all([getDashboardStats(mine), isReadOnly(mine.companyId)]);
-  const names = await nameCharges(stats.overduePayments);
+  const [names, contacts] = await Promise.all([nameCharges(stats.overduePayments), getContacts(stats.overduePayments.map((p) => p.lease.tenantId))]);
   const totalUnits = stats.occupiedUnits + stats.vacantUnits;
   const occupancy = totalUnits ? Math.round((stats.occupiedUnits / totalUnits) * 100) : 0;
   const firstName = session.user.name?.split(" ")[0];
@@ -85,7 +86,7 @@ export default async function ManagerDashboard() {
               <tbody>
                 {stats.overduePayments.map((p) => (
                   <tr key={p.id}>
-                    <td className="font-medium">{p.lease.tenant.user.name}</td>
+                    <td className="font-medium">{contacts.get(p.lease.tenantId)?.name}</td>
                     <td data-label="Property / Unit" className="text-muted">
                       {p.lease.unit.property.name}, {p.lease.unit.unitNumber}
                     </td>

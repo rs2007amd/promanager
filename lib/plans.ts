@@ -181,8 +181,8 @@ export async function setTrialEnd(input: { actorId: string; companyId: string; t
       where: { companyId },
       data: { trialEndsAt, trialClosed: false, firstReminderAt: null, secondReminderAt: null },
     });
-    await recordPlan(tx, companyId, "TRIAL_CHANGED", actor.email, `Ends ${formatDay(trialEndsAt)}`);
-    await settle(tx, changed, { by: actor.email });
+    await recordPlan(tx, companyId, "TRIAL_CHANGED", actor.email!, `Ends ${formatDay(trialEndsAt)}`);
+    await settle(tx, changed, { by: actor.email! });
     return "ok";
   });
   return result ?? "not_found";

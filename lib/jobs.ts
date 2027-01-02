@@ -127,7 +127,7 @@ export async function assignJob(mine: ManagerFilters, actor: Actor, requestId: s
   const visitOff = sameContractor && !newVisit;
   const [tenant, sent, offSent] = await Promise.all([
     newVisit || oldVisit
-      ? trySend({ to: request.tenant.user.email, ...buildVisitEmail({ ...common, news, visit: (newVisit ?? oldVisit)!, who: contractor?.name, home: homeOf(request) }) })
+      ? trySend({ to: request.tenant.user.email!, ...buildVisitEmail({ ...common, news, visit: (newVisit ?? oldVisit)!, who: contractor?.name, home: homeOf(request) }) })
       : undefined,
     !contractor || visitOff ? null : (token ? trySend({ to: contractor.email!, ...buildJobEmail({ ...common, visit: newVisit, url: jobUrl(token), updated: sameContractor }) }) : ("no_email" as const)),
     !off ? null : (off.email && offVisit
@@ -344,8 +344,8 @@ export async function managersOn(requestId: string): Promise<string[]> {
     where: { ...active, id: { in: request.workEvents.map((e) => e.actorId!) }, OR: [{ managerLimit: null }, { propertyAccess: { some: { propertyId } } }] },
     select: { email: true },
   });
-  if (managers.length > 0 || !company.ownerId) return managers.map((m) => m.email);
-  return (await prisma.user.findMany({ where: { ...active, id: company.ownerId }, select: { email: true } })).map((m) => m.email);
+  if (managers.length > 0 || !company.ownerId) return managers.map((m) => m.email!);
+  return (await prisma.user.findMany({ where: { ...active, id: company.ownerId }, select: { email: true } })).map((m) => m.email!);
 }
 
 async function tellManagers(request: OpenJob, news: "confirmed" | "done"): Promise<void> {

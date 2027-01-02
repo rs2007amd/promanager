@@ -31,7 +31,7 @@ import { clearAttempts, refundAttempt, takeAttempt } from "@/lib/rate-limit";
 import { pathAfterFirstStep, safeRedirectPath } from "@/lib/safe-redirect";
 import { TURNSTILE_FIELD, passesTurnstile } from "@/lib/turnstile";
 
-type AccountLink = Exclude<LinkKind, "invite" | "signup" | "job">;
+type AccountLink = Exclude<LinkKind, "invite" | "join" | "signup" | "job">;
 
 const BOT_CHECK_FAILED = "We couldn't confirm you're not a bot. Please try again.";
 const ACCOUNT_DISABLED = "This account is turned off. Contact your property manager or administrator.";

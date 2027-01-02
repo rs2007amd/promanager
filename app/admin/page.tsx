@@ -8,6 +8,8 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import { INACTIVE_DAYS, WARNING_DAYS } from "@/lib/inactivity";
 import { prisma } from "@/lib/prisma";
 import { roleLabels, type Role } from "@/lib/roles";
+import { getContacts } from "@/lib/tenant-contact";
+import { findInvitedUsers } from "@/lib/tenant-invites";
 import { formatLastActive } from "./format";
 
 export const metadata: Metadata = { title: "Accounts" };
@@ -27,12 +29,14 @@ export default async function AccountsPage({
   const status = ["active", "disabled"].includes(get("status")) ? get("status") : "";
   const page = Math.min(Math.max(1, Number.parseInt(get("page"), 10) || 1), 10_000);
 
+  const invited = q ? await findInvitedUsers(q) : [];
   const where: Prisma.UserWhereInput = {
     ...(role && { role }),
     ...(q && {
       OR: [
         { name: { contains: q, mode: "insensitive" as const } },
         { email: { contains: q, mode: "insensitive" as const } },
+        { id: { in: invited } },
       ],
     }),
     ...(status === "disabled" && { accountState: { disabledAt: { not: null } } }),
@@ -45,10 +49,13 @@ export default async function AccountsPage({
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      select: { id: true, name: true, email: true, role: true, accountState: true, company: { select: { name: true } } },
+      select: { id: true, name: true, email: true, role: true, accountState: true, company: { select: { name: true } }, tenant: { select: { id: true } } },
     }),
   ]);
   const removed = await getRemoved(users.map((u) => u.id));
+  // Tenants who haven't set up an account yet, or never will
+  const contacts = await getContacts(users.flatMap((u) => (u.tenant && !u.email ? u.tenant.id : [])));
+  const contactOf = (u: (typeof users)[number]) => u.tenant && contacts.get(u.tenant.id);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageLink = (n: number) =>
     `/admin?${new URLSearchParams({ q, role: role ?? "", status, page: String(n) }).toString()}`;
@@ -115,8 +122,8 @@ export default async function AccountsPage({
                 <tr key={u.id}>
                   <td>
                     <Link href={`/admin/accounts/${u.id}`} className="group block min-w-0">
-                      <span className="block font-medium group-hover:text-brand">{u.name}</span>
-                      <span className="block truncate text-xs text-muted">{u.email}</span>
+                      <span className="block font-medium group-hover:text-brand">{contactOf(u)?.name ?? u.name}</span>
+                      <span className="block truncate text-xs text-muted">{u.email ?? contactOf(u)?.email ?? "No email"}</span>
                     </Link>
                   </td>
                   <td data-label="Role">
@@ -124,7 +131,7 @@ export default async function AccountsPage({
                   </td>
                   <td data-label="Company" className="text-muted">{u.company?.name ?? "—"}</td>
                   <td data-label="Status">
-                    <StatusBadge status={removed.has(u.id) ? "REMOVED" : u.accountState?.disabledAt ? "DISABLED" : "ACTIVE"} />
+                    <StatusBadge status={removed.has(u.id) ? "REMOVED" : u.accountState?.disabledAt ? "DISABLED" : (contactOf(u)?.status ?? "ACTIVE")} />
                   </td>
                   <td data-label="Last active" className="whitespace-nowrap text-muted">{formatLastActive(u.accountState?.lastActiveAt)}</td>
                 </tr>

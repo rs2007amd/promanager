@@ -6,7 +6,7 @@
 export const LEGAL_DRAFT: boolean = true;
 
 // Change this whenever either text changes. It is kept with each sign-up.
-export const LEGAL_UPDATED = "December 31, 2026";
+export const LEGAL_UPDATED = "January 1, 2027";
 
 export const legal = {
   business: "[BUSINESS LEGAL NAME]",

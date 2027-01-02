@@ -7,6 +7,7 @@ their lease, pay rent online, and submit maintenance requests with photos.
 ## Features
 
 - Manager dashboard: occupancy, vacant units, and overdue rent
+- Managers invite tenants by email to set up their own account, or add them without a login
 - Several management companies on one site, each seeing only its own properties, tenants, leases, payments and repairs
 - Admin area: add companies and managers, choose which properties each one can work with, see every account, when it was last used, and disable or enable it
 - Unused accounts are disabled automatically after an email warning: managers after 90 days, tenants after 180 days if they have no active or upcoming lease and no unpaid rent. Admins never are. Without working email, nobody is disabled
@@ -252,6 +253,12 @@ They describe what the app does, so a change to plans, data, or outside services
 - An admin can reset the two-step login of a manager or tenant. It ends their sessions and is kept in the history.
 - On the live site, `*.vercel.app` addresses redirect to `NEXT_PUBLIC_APP_URL`, because passkeys only work
   there. The Stripe webhook and scheduled jobs are left out, since they don't follow redirects.
+- Tenants are invited by email (`/join`, `lib/tenant-invites.ts`): the link works once, for 7 days, and lets them fill in
+  their name and phone and choose a password. Until then `User.email` is empty and the address is only in `TenantInvitation`,
+  so nobody can sign in, and an address that already has an account looks the same to the manager. They can have a
+  lease and charges before they accept. Emails about those go to the invited address until the invitation is cancelled.
+  Use `lib/tenant-contact.ts` for a tenant's name and address, never `user.name` and `user.email` directly.
+- A tenant without an email address can be added without inviting them. They have no login, and managers record their payments.
 - Everyone can change their password on the Security page. It needs the current
   one and ends all their other sessions. Managers who joined by invitation before that asked for
   a password can set their first one there without it. "Forgot password?" emails a one-time

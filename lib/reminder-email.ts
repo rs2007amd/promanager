@@ -8,7 +8,8 @@ export type ReminderEmailInput = {
   isRent: boolean; // false for a one-off charge
   dueDateLabel: string; // for example "Nov 5, 2026"
   unitLabel: string; // for example "Oak Street Apartments, Unit 1A"
-  payUrl: string;
+  payUrl: string | null; // none for a tenant who can't sign in yet
+  note?: string; // what they can do instead
   companyName: string;
   payOnline: boolean; // whether the company takes rent online
   verifyBank?: boolean; // a bank payment is waiting for the tenant to verify the account
@@ -57,8 +58,8 @@ export function buildReminderEmail(input: ReminderEmailInput) {
     ...(verify ? [verify] : []),
     `Home: ${input.unitLabel}`,
     "",
-    `${linkLabel}: ${input.payUrl}`,
-    "",
+    ...(input.payUrl ? [`${linkLabel}: ${input.payUrl}`, ""] : []),
+    ...(input.note ? [input.note, ""] : []),
     "Contact your property manager if you have any questions.",
     "",
     input.companyName,
@@ -68,8 +69,7 @@ export function buildReminderEmail(input: ReminderEmailInput) {
 <p>Hello ${escapeHtml(input.tenantName)},</p>
 <p>${escapeHtml(intro)}</p>${verify ? `\n<p>${escapeHtml(verify)}</p>` : ""}
 <p>Home: ${escapeHtml(input.unitLabel)}</p>
-<p><a href="${escapeHtml(input.payUrl)}">${linkLabel}</a></p>
-<p style="color: #555;">Contact your property manager if you have any questions.</p>
+${input.payUrl ? `<p><a href="${escapeHtml(input.payUrl)}">${linkLabel}</a></p>\n` : ""}${input.note ? `<p>${escapeHtml(input.note)}</p>\n` : ""}<p style="color: #555;">Contact your property manager if you have any questions.</p>
 <p>${escapeHtml(input.companyName)}</p>
 </div>`;
 

@@ -80,7 +80,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
   }
   type World = Awaited<ReturnType<typeof build>>;
   let a: World, b: World;
-  let admin: { id: string; email: string };
+  let admin: { id: string; email: string | null };
 
   const as = (id: string, role = "MANAGER") => Object.assign(signedIn, { id, role });
   const invite = (w: World, email: string, access: Record<string, string | string[]> = { access: "all" }) =>
@@ -237,7 +237,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
   it("doesn't tell an owner that someone has an account elsewhere", async () => {
     as(a.owner.id);
     const unknown = newEmail();
-    const known = [b.manager.email, admin.email];
+    const known = [b.manager.email!, admin.email!];
     const answer = async (email: string) => JSON.stringify(await invite(a, email)).replace(email, "");
     const expected = await answer(unknown);
     for (const email of known) {
@@ -250,12 +250,12 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     expect(await show(TeamPage())).toContain(b.manager.email);
     expect(await prisma.user.findUnique({ where: { id: b.manager.id } })).toMatchObject({ companyId: b.company.id });
     // People of their own company they may know about
-    expect((await invite(a, a.manager.email)).fieldErrors?.email).toEqual([expect.stringContaining("already a manager here")]);
+    expect((await invite(a, a.manager.email!)).fieldErrors?.email).toEqual([expect.stringContaining("already a manager here")]);
     const tenant = await addUser("TENANT", a.company.id);
-    expect((await invite(a, tenant.email)).fieldErrors?.email).toEqual([expect.stringContaining("tenants")]);
+    expect((await invite(a, tenant.email!)).fieldErrors?.email).toEqual([expect.stringContaining("tenants")]);
     // An admin sees all accounts, so gets a plain answer
     as(admin.id, "ADMIN");
-    expect((await invite(a, b.manager.email)).fieldErrors?.email).toEqual([expect.stringContaining("already has an account")]);
+    expect((await invite(a, b.manager.email!)).fieldErrors?.email).toEqual([expect.stringContaining("already has an account")]);
   });
 
   it("lets nobody but the company's owner and admins do any of it", async () => {
@@ -305,17 +305,17 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     expect(await prisma.property.count({ where: { id: a.two.id } })).toBe(1);
     expect(await removeTeamManager(a.company.id, person.id, {})).toMatchObject({ error: expect.stringContaining("can't sign in any more") });
     expect(await show(TeamPage())).toContain("Removed");
-    expect((await actions(person.email)).at(-1)).toEqual(["REMOVED", a.owner.email]);
+    expect((await actions(person.email!)).at(-1)).toEqual(["REMOVED", a.owner.email!]);
 
     // Another company can't take them over
     as(b.owner.id);
-    expect(await invite(b, person.email)).toMatchObject({ ok: true });
+    expect(await invite(b, person.email!)).toMatchObject({ ok: true });
     expect(sendEmail.mock.calls.at(-1)![0].text).not.toContain("token=");
 
     // Back with what the new invitation says, under the same account and name
     as(a.owner.id);
-    expect(await invite(a, person.email, { access: "selected", propertyId: a.one.id })).toMatchObject({ ok: true });
-    const token = tokenFor(person.email);
+    expect(await invite(a, person.email!, { access: "selected", propertyId: a.one.id })).toMatchObject({ ok: true });
+    const token = tokenFor(person.email!);
     expect(await getInvitation(token)).toMatchObject({ returning: true });
     expect(await valid(person.id)).toBe(false);
     expect(await show(InvitePage({ searchParams: Promise.resolve({ token }) }))).not.toContain("Choose a password");
@@ -339,7 +339,7 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
 
     expect(await changeAccount(person.id, true, {}, form({}))).toMatchObject({ ok: true });
     as(a.owner.id);
-    expect((await invite(a, person.email)).fieldErrors?.email).toEqual([expect.stringContaining("Only an admin can enable it")]);
+    expect((await invite(a, person.email!)).fieldErrors?.email).toEqual([expect.stringContaining("Only an admin can enable it")]);
     expect(await removeTeamManager(a.company.id, person.id, {})).toMatchObject({ error: expect.any(String) });
     expect(await prisma.removedManager.count({ where: { userId: person.id } })).toBe(0);
   });
@@ -421,11 +421,11 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     for (const email of [theirs.email, b.owner.email, gone.email, a.owner.email, admin.email]) expect(await offered()).not.toContain(email);
 
     // Also when the form is changed by hand
-    for (const email of [theirs.email, gone.email]) {
+    for (const email of [theirs.email!, gone.email!]) {
       expect((await sharePropertyWithManager(a.one.id, {}, form({ email }))).fieldErrors?.email).toEqual([expect.stringContaining("No active manager in your company")]);
     }
     expect(await getManagerProperties(theirs.id)).toEqual([]);
-    expect(await sharePropertyWithManager(a.one.id, {}, form({ email: mine.email }))).toMatchObject({ ok: true });
+    expect(await sharePropertyWithManager(a.one.id, {}, form({ email: mine.email! }))).toMatchObject({ ok: true });
     expect(await offered()).not.toContain(mine.email);
   });
 

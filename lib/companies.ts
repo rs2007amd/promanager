@@ -22,7 +22,7 @@ async function asAdmin(actorId: string, change: (tx: Tx, actorEmail: string) => 
         select: { email: true, role: true, accountState: { select: { disabledAt: true } } },
       });
       if (actor?.role !== "ADMIN" || actor.accountState?.disabledAt) return "not_admin";
-      return change(tx, actor.email);
+      return change(tx, actor.email!);
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "taken";
@@ -72,7 +72,7 @@ async function giveAllProperties(tx: Tx, userId: string, actorEmail: string, com
   if (count === 0) return;
   const { email } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
   await tx.accountEvent.create({
-    data: { action: "ACCESS_CHANGED", userId, userEmail: email, actorEmail, reason: `All properties, as the owner of ${companyName}` },
+    data: { action: "ACCESS_CHANGED", userId, userEmail: email!, actorEmail, reason: `All properties, as the owner of ${companyName}` },
   });
 }
 

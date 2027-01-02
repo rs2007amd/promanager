@@ -43,7 +43,7 @@ export default async function ResetPasswordPage({
                 For <span className="font-medium break-all text-foreground">{row.user.email}</span>.
               </p>
             </div>
-            <ResetForm token={token as string} email={row.user.email} minLength={MIN_PASSWORD_LENGTH} />
+            <ResetForm token={token as string} email={row.user.email!} minLength={MIN_PASSWORD_LENGTH} />
           </>
         ) : (
           <>

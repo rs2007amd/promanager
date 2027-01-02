@@ -10,10 +10,14 @@ export function TenantForm({
   action,
   defaults,
   submitLabel,
+  login = true,
+  nameRequired = true,
 }: {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   defaults?: Record<string, string>;
   submitLabel: string;
+  login?: boolean; // without one, their address is changed by inviting them
+  nameRequired?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const value = (name: string) => state.values?.[name] ?? defaults?.[name];
@@ -21,9 +25,9 @@ export function TenantForm({
 
   return (
     <form action={formAction} className="space-y-5">
-      <FormField label="Full name" name="name" defaultValue={value("name")} errors={errors("name")} />
+      <FormField label="Full name" name="name" defaultValue={value("name")} errors={errors("name")} required={nameRequired} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <FormField label="Email" name="email" type="email" defaultValue={value("email")} errors={errors("email")} />
+        {login && <FormField label="Email" name="email" type="email" defaultValue={value("email")} errors={errors("email")} />}
         <PhoneField saved={defaults?.phone} typed={state.values?.phone} errors={errors("phone")} required={false} />
       </div>
       <FormMessage

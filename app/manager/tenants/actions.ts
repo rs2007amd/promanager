@@ -1,6 +1,5 @@
 "use server";
 
-import bcrypt from "bcryptjs";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -10,8 +9,9 @@ import { replacePassword } from "@/lib/change-password";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
 import { generateTempPassword } from "@/lib/passwords";
-import { tablesMissing } from "@/lib/property-access";
-import { tenantSchema } from "@/lib/validation/tenant-lease";
+import { getContact } from "@/lib/tenant-contact";
+import { addWithoutInviting, cancelTenantInvitation, inviteTenant, type SendResult } from "@/lib/tenant-invites";
+import { invitedTenantSchema, tenantSchema } from "@/lib/validation/tenant-lease";
 
 function toValues(formData: FormData) {
   const values: Record<string, string> = {};
@@ -57,34 +57,71 @@ export async function createTenant(
   const refused = await refuseReadOnly(mine);
   if (refused) return refused;
 
-  const parsed = tenantSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return invalid(formData, parsed.error);
-
-  const tempPassword = generateTempPassword();
-  const passwordHash = await bcrypt.hash(tempPassword, 12);
-
-  const { name, email, phone } = parsed.data;
-  const create = (addition?: { create: { managerId: string } }) =>
-    prisma.user.create({
-      data: { name, email, passwordHash, role: "TENANT", companyId: mine.companyId, tenant: { create: { phone, addition } } },
-    });
-
-  try {
-    await create({ create: { managerId: mine.userId } }).catch((e) => {
-      // Before the migration has run there is nowhere to note who added them
-      if (!tablesMissing(e)) throw e;
-      return create();
-    });
-  } catch (e) {
-    if (isDuplicate(e)) return duplicateEmail(formData);
-    throw e;
+  let tenantId: string;
+  let message: string;
+  if (formData.get("how") === "without") {
+    const parsed = tenantSchema.omit({ email: true }).safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return invalid(formData, parsed.error);
+    const result = await addWithoutInviting(mine, parsed.data);
+    if (!result.ok) return { error: messages[result.reason], values: toValues(formData) };
+    tenantId = result.tenantId;
+    message = `${parsed.data.name} was added, without a login.`;
+  } else {
+    const parsed = invitedTenantSchema.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return invalid(formData, parsed.error);
+    const result = await inviteTenant(mine, parsed.data);
+    if (!result.ok) return notSent(result, formData);
+    tenantId = result.tenantId;
+    message = `Invitation sent to ${result.email}.`;
   }
 
   refresh();
-  return {
-    ok: true,
-    message: `Tenant created. Temporary password: ${tempPassword}  Copy it now and share it with the tenant. It is shown only once.`,
-  };
+  // They were in the middle of adding a lease
+  if (formData.get("next") === "lease") redirect(`/manager/leases/new?tenant=${tenantId}`);
+  return { ok: true, message };
+}
+
+const messages = {
+  not_ready: "The site is still being updated. Try again in a few minutes.",
+  not_found: "Tenant not found.",
+  joined: "This tenant uses their account already, or it is turned off. Reload the page.",
+  no_email: "Enter an email address.",
+  too_many: "Too many invitations today. Try again tomorrow.",
+  not_sent: "The email couldn't be sent, so nobody was invited. Check the address and try again.",
+};
+
+function notSent(result: Extract<SendResult, { ok: false }>, formData?: FormData): FormState {
+  const values = formData && toValues(formData);
+  if (result.reason !== "yours") return { error: messages[result.reason], values };
+  const text = `You already have a tenant with this email: ${result.tenant}.`;
+  return formData?.has("email") ? { error: "Please fix the highlighted fields.", fieldErrors: { email: [text] }, values } : { error: text };
+}
+
+// For a tenant who is there already: again, at another address, or for the first time
+export async function sendTenantInvitation(tenantId: string, _prev: FormState, formData?: FormData): Promise<FormState> {
+  const mine = await requireManagerFilters();
+  const refused = await refuseReadOnly(mine);
+  if (refused) return refused;
+
+  let email: string | undefined;
+  if (formData?.has("email")) {
+    const parsed = tenantSchema.pick({ email: true }).safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return invalid(formData, parsed.error);
+    email = parsed.data.email;
+  }
+  const result = await inviteTenant(mine, { tenantId: String(tenantId), email });
+  if (!result.ok) return notSent(result, formData);
+  refresh(tenantId);
+  return { ok: true, message: `Invitation sent to ${result.email}. Only the newest link works.` };
+}
+
+export async function cancelTenantInvite(tenantId: string, _prev: FormState): Promise<FormState> {
+  const mine = await requireManagerFilters();
+  const result = await cancelTenantInvitation(mine, String(tenantId));
+  if (result === "not_ready") return { error: messages.not_ready };
+  if (result === "gone") return { error: "This invitation was already accepted or cancelled. Reload the page." };
+  refresh(tenantId);
+  return { ok: true };
 }
 
 export async function updateTenant(
@@ -96,24 +133,30 @@ export async function updateTenant(
   const refused = await refuseReadOnly(mine);
   if (refused) return refused;
 
-  const parsed = tenantSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return invalid(formData, parsed.error);
-
   const tenant = await prisma.tenant.findUnique({
     where: { ...mine.editableTenant, id: tenantId },
     select: { userId: true },
   });
   if (!tenant) return { error: "Tenant not found." };
 
+  // Without a login, their address is only changed by inviting them
+  const { hasLogin, status } = await getContact(tenantId);
+  const fields = Object.fromEntries(formData);
+  const parsed = hasLogin
+    ? tenantSchema.safeParse(fields)
+    : (status === "NO_LOGIN" ? tenantSchema : invitedTenantSchema).omit({ email: true }).safeParse(fields);
+  if (!parsed.success) return invalid(formData, parsed.error);
+  const { phone, ...user } = parsed.data;
+
   try {
     await prisma.$transaction([
       prisma.user.update({
         where: { id: tenant.userId },
-        data: { name: parsed.data.name, email: parsed.data.email },
+        data: user,
       }),
       prisma.tenant.update({
         where: { id: tenantId },
-        data: { phone: parsed.data.phone },
+        data: { phone },
       }),
     ]);
   } catch (e) {
@@ -133,9 +176,10 @@ export async function resetTenantPassword(
 
   const tenant = await prisma.tenant.findUnique({
     where: { ...mine.editableTenant, id: tenantId },
-    select: { userId: true },
+    select: { userId: true, user: { select: { email: true } } },
   });
   if (!tenant) return { error: "Tenant not found." };
+  if (!tenant.user.email) return { error: "This tenant has no login yet. Send them an invitation instead." };
 
   const tempPassword = generateTempPassword();
   await replacePassword(tenant.userId, tempPassword);

@@ -5,10 +5,19 @@ import { PageHeader } from "@/components/page-header";
 import { requireManagerFilters } from "@/lib/authz";
 import { activeUnits, isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
+import { getContacts, type TenantStatus } from "@/lib/tenant-contact";
 import { createLease } from "../actions";
 import { LeaseForm } from "../lease-form";
 
-export default async function NewLeasePage() {
+const notes: Partial<Record<TenantStatus, string>> = {
+  INVITED: "invited",
+  INVITE_EXPIRED: "invitation expired",
+  INVITE_CANCELLED: "invitation cancelled",
+  NO_LOGIN: "no login",
+};
+
+export default async function NewLeasePage({ searchParams }: { searchParams: Promise<{ tenant?: string | string[] }> }) {
+  const { tenant: chosen } = await searchParams;
   const mine = await requireManagerFilters();
 
   const readOnly = await isReadOnly(mine.companyId);
@@ -17,8 +26,7 @@ export default async function NewLeasePage() {
     // Only tenants who don't already have an active lease
     prisma.tenant.findMany({
       where: { AND: [mine.tenant, { leases: { none: { status: "ACTIVE" } } }] },
-      orderBy: { user: { name: "asc" } },
-      include: { user: { select: { name: true, email: true } } },
+      select: { id: true },
     }),
     prisma.unit.findMany({
       where: { ...mine.unit, ...active, status: "VACANT" },
@@ -27,9 +35,19 @@ export default async function NewLeasePage() {
     }),
   ]);
 
+  const contacts = await getContacts(tenants.map((t) => t.id));
+  const choices = [...contacts]
+    .map(([value, { name, email, status }]) => ({
+      value,
+      label: [name, email && email !== name && `(${email})`, notes[status] && `(${notes[status]})`].filter(Boolean).join(" "),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  // They come back here after adding a tenant
+  const added = typeof chosen === "string" ? contacts.get(chosen) : undefined;
+
   const missing =
     tenants.length === 0
-      ? { text: "There are no tenants without an active lease.", href: "/manager/tenants/new", link: "Add a tenant" }
+      ? { text: "There are no tenants without an active lease.", href: "/manager/tenants/new?next=lease", link: "Invite a tenant" }
       : units.length === 0
         ? { text: "There are no vacant units.", href: "/manager/properties", link: "Add a unit" }
         : null;
@@ -57,13 +75,16 @@ export default async function NewLeasePage() {
           </Link>
         </div>
       ) : (
-        <div className="card">
+        <div className="card space-y-5">
+          {added && (
+            <p role="status" className="alert alert-success">
+              {added.status === "INVITED" ? `Invitation sent to ${added.email}. You can add their lease now.` : `${added.name} was added. You can add their lease now.`}
+            </p>
+          )}
           <LeaseForm
             action={createLease}
-            tenants={tenants.map((t) => ({
-              value: t.id,
-              label: `${t.user.name} (${t.user.email})`,
-            }))}
+            tenants={choices}
+            tenantId={added && (chosen as string)}
             units={units.map((u) => ({
               value: u.id,
               label: `${u.property.name}, ${u.unitNumber} ($${Number(u.monthlyRent).toLocaleString()}/mo)`,

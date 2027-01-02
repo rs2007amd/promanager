@@ -17,7 +17,7 @@ import { refundAttempt, takeAttempt, type Limit } from "./rate-limit";
 export const INVITE_DAYS = 7;
 // So nobody can use us to flood a mailbox
 const COMPANY_LIMIT: Limit = { name: "invite", max: 30, windowMinutes: 24 * 60, failClosed: true };
-const EMAIL_LIMIT: Limit = { name: "invite-email", max: 5, windowMinutes: 24 * 60, failClosed: true };
+export const EMAIL_LIMIT: Limit = { name: "invite-email", max: 5, windowMinutes: 24 * 60, failClosed: true };
 
 type Tx = Prisma.TransactionClient;
 type Refusal = "forbidden" | "not_ready";
@@ -142,7 +142,7 @@ export async function inviteManager(input: {
       create: { companyId, email, ...data },
       update: data,
     });
-    const event = await record(tx, "INVITED", { userEmail: email, actorEmail: actor.email, reason: `${company.name}: ${describeAccess(properties && properties.map((p) => p.name))}` });
+    const event = await record(tx, "INVITED", { userEmail: email, actorEmail: actor.email!, reason: `${company.name}: ${describeAccess(properties && properties.map((p) => p.name))}` });
     return { eventId: event.id };
   });
   if (typeof saved === "string") return saved;
@@ -179,7 +179,7 @@ export async function cancelInvitation(actorId: string, companyId: string, id: s
     const found = await tx.invitation.findFirst({ where: { id, companyId } });
     if (!found) return "gone" as const;
     await tx.invitation.delete({ where: { id } });
-    await record(tx, "INVITE_CANCELLED", { userEmail: found.email, actorEmail: actor.email, reason: company.name });
+    await record(tx, "INVITE_CANCELLED", { userEmail: found.email, actorEmail: actor.email!, reason: company.name });
     return "ok" as const;
   });
 }
@@ -210,7 +210,7 @@ export async function removeFromCompany(input: { actorId: string; companyId: str
     if (owner?.role === "MANAGER") {
       await tx.propertyCreator.updateMany({ where: { userId }, data: { userId: owner.id } });
     }
-    await record(tx, "REMOVED", { userId, userEmail: person.email, actorEmail: actor.email, reason: company.name });
+    await record(tx, "REMOVED", { userId, userEmail: person.email!, actorEmail: actor.email!, reason: company.name });
     return "ok" as const;
   });
 }
@@ -302,7 +302,7 @@ export async function acceptInvitation(input: { token: unknown; name: string; pa
         data: { userId, tokenHash: login.tokenHash, expiresAt: new Date(Date.now() + LOGIN_LINK_TTL_MINUTES * 60_000) },
       });
       const access = describeAccess(properties && properties.map((p) => p.name));
-      await record(tx, "JOINED", { userId, userEmail: email, actorEmail: invitation.invitedBy.email, reason: `${company.name}: ${access}` });
+      await record(tx, "JOINED", { userId, userEmail: email, actorEmail: invitation.invitedBy.email!, reason: `${company.name}: ${access}` });
     });
   } catch (error) {
     if (error instanceof Refused) return { ok: false, reason: error.reason };

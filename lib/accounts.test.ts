@@ -141,6 +141,6 @@ describe.skipIf(!process.env.CI)("accounts (database)", () => {
     const [admin, tenant] = [await add("ADMIN"), await add("TENANT")];
     await setAccountDisabled({ actorId: admin, userId: tenant, disabled: true });
     const { email } = await prisma.user.delete({ where: { id: tenant } });
-    expect(await prisma.accountEvent.findFirst({ where: { userEmail: email } })).toMatchObject({ userId: null, action: "DISABLED" });
+    expect(await prisma.accountEvent.findFirst({ where: { userEmail: email! } })).toMatchObject({ userId: null, action: "DISABLED" });
   });
 });

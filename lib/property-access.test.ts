@@ -161,7 +161,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
     await prisma.lease.deleteMany({ where: { unit: { property } } });
     await prisma.property.deleteMany({ where: property });
     await prisma.accountEvent.deleteMany({ where: { userEmail: { endsWith: `${tag}.test` } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: `${tag}.test` } } });
+    await prisma.user.deleteMany({ where: { OR: [{ email: { endsWith: `${tag}.test` } }, { tenant: { invitation: { email: { endsWith: `${tag}.test` } } } }] } });
     await prisma.company.deleteMany({ where: { name: tag } });
     await prisma.$disconnect();
   });
@@ -234,7 +234,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
   it("shows a tenant who never had a lease only to the manager who added them", async () => {
     const email = `${randomUUID()}@${tag}.test`;
     expect(await createTenant({}, form({ name: "New Tenant", email, phone: "" }))).toMatchObject({ ok: true });
-    const { id } = await prisma.tenant.findFirstOrThrow({ where: { user: { email } } });
+    const { id } = await prisma.tenant.findFirstOrThrow({ where: { invitation: { email } } });
     expect(await (await seen(limited)).editable(id)).toBe(true);
     expect(await (await seen(other)).tenant(id)).toBe(false);
     expect(await (await seen(unlimited)).tenant(id)).toBe(true);
@@ -270,7 +270,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
   it("lets a manager share a property they have, only with an active manager", async () => {
     const receiver = await addUser("MANAGER");
     await limit(receiver, []);
-    const emailOf = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id } })).email;
+    const emailOf = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id } })).email!;
     const share = (propertyId: string, email: string) => sharePropertyWithManager(propertyId, {}, form({ email }));
     const email = await emailOf(receiver);
 
