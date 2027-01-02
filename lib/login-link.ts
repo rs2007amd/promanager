@@ -93,9 +93,13 @@ export function buildDisabledEmail(input: { name: string; kind: "sign-in" | "res
   return { subject, text, html };
 }
 
-export function buildResetEmail(input: { name: string; url: string }) {
+// `from` is the manager who sent it, when the tenant didn't ask for it themselves
+export function buildResetEmail(input: { name: string; url: string; from?: { manager: string; company: string; hours: number } }) {
   const subject = "Choose a new PropManager password";
-  const note = `It works once and expires in ${LOGIN_LINK_TTL_MINUTES} minutes. If you didn't ask for this, you can ignore this email; your password stays the same.`;
+  const { from } = input;
+  const note = from
+    ? `${from.manager} from ${from.company} sent you this link. It works once and expires in ${from.hours} hours. Your password stays the same until you choose a new one. If you don't need one, you can ignore this email.`
+    : `It works once and expires in ${LOGIN_LINK_TTL_MINUTES} minutes. If you didn't ask for this, you can ignore this email; your password stays the same.`;
   const text = [`Hello ${input.name},`, "", "Use this link to choose a new password:", input.url, "", note].join("\n");
 
   const html = `<div style="font-family: Arial, sans-serif; max-width: 520px; line-height: 1.5;">

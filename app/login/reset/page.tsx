@@ -50,7 +50,7 @@ export default async function ResetPasswordPage({
             <div className="space-y-1.5">
               <h1 className="text-3xl font-semibold tracking-tight">Link expired</h1>
               <p className="text-sm text-muted">
-                This link has expired or was already used. Links work once, for 15 minutes.
+                This link has expired or was already used. Links work once, and only for a limited time.
               </p>
             </div>
             <p role="alert" className="alert alert-error">

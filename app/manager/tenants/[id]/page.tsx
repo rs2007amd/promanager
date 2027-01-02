@@ -12,7 +12,7 @@ import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { getContact } from "@/lib/tenant-contact";
 import { getInviteHistory } from "@/lib/tenant-invites";
-import { cancelTenantInvite, deleteTenant, resetTenantPassword, sendTenantInvitation, updateTenant } from "../actions";
+import { cancelTenantInvite, deleteTenant, sendPasswordReset, sendTenantInvitation, updateTenant } from "../actions";
 import { TenantForm } from "../tenant-form";
 import { InviteAtForm } from "./invitation";
 
@@ -176,13 +176,14 @@ export default async function TenantPage({
             <section className="card space-y-3">
               <h2 className="section-title">Login</h2>
               <p className="text-sm text-muted">
-                Tenants can change their password themselves, or use &ldquo;Forgot password?&rdquo; when signing in. If
-                they can&rsquo;t, reset it here and share the new temporary password.
+                Tenants can change their password themselves, or use &ldquo;Forgot password?&rdquo; when signing in. You
+                can also email them a link to choose a new one. You don&rsquo;t see their password, and the current one
+                works until they do.
               </p>
               <ActionButton
-                action={resetTenantPassword.bind(null, tenant.id)}
-                label="Reset password"
-                confirmMessage="Reset this tenant's password? Their current password will stop working and they are signed out on every device."
+                action={sendPasswordReset.bind(null, tenant.id)}
+                label="Send password reset email"
+                confirmMessage={`Send a password reset email to ${tenant.user.email}?`}
               />
             </section>
             )}

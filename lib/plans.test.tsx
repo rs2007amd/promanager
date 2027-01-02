@@ -286,7 +286,7 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
       archivedUnit: ["Save changes", "Restore unit", "Delete unit"],
       tenants: ["Add tenant"],
       newTenant: ["Send invitation"],
-      tenant: ["Save changes", "Send invitation", "Reset password", "Delete tenant"],
+      tenant: ["Save changes", "Send invitation", "Send password reset email", "Delete tenant"],
       leases: ["New lease"],
       newLease: ["Clear form", "Create lease"],
       team,
@@ -303,7 +303,7 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
       property: ["Delete property"],
       unit: ["Archive unit", "Delete unit"],
       archivedUnit: ["Delete unit"],
-      tenant: ["Reset password", "Delete tenant"],
+      tenant: ["Send password reset email", "Delete tenant"],
       team: ["Remove", "Cancel"],
       byAdmin: ["Remove", "Cancel"],
     });
