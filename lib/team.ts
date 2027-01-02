@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { getRemoved } from "./accounts";
 import { endSessions } from "./change-password";
+import { getContactEmail } from "./company-contact";
 import { sendEmail } from "./email";
 import type { AccountAction } from "./generated/prisma/enums";
 import { Prisma } from "./generated/prisma/client";
@@ -313,6 +314,27 @@ export async function acceptInvitation(input: { token: unknown; name: string; pa
   return { ok: true, loginToken: login.token };
 }
 
+// `email` null removes it. Works in a read-only company too: tenants still need
+// to know where to write.
+export async function setContactEmail(actorId: string, companyId: string, email: string | null): Promise<"ok" | Refusal> {
+  return manage(actorId, companyId, async (tx, actor, company) => {
+    const before = (await tx.companyContact.findUnique({ where: { companyId } }))?.email ?? null;
+    if (email === before) return "ok" as const;
+    if (email) await tx.companyContact.upsert({ where: { companyId }, create: { companyId, email }, update: { email } });
+    else await tx.companyContact.delete({ where: { companyId } });
+    await tx.companyEvent.create({
+      data: {
+        action: "CONTACT_CHANGED",
+        companyId,
+        companyName: company.name,
+        actorEmail: actor.email!,
+        detail: email ? (before ? `${email}, was ${before}` : email) : `Removed. Was ${before}`,
+      },
+    });
+    return "ok" as const;
+  });
+}
+
 // Everything the Team page shows, or null if this person may not see it
 export async function getTeam(actorId: string, companyId: string) {
   const [actor, company] = await Promise.all([
@@ -337,6 +359,7 @@ export async function getTeam(actorId: string, companyId: string) {
 
   return {
     company: { id: company.id, name: company.name },
+    contactEmail: await getContactEmail(company.id),
     properties: company.properties,
     managers: managers.map((m) => ({
       id: m.id,

@@ -29,6 +29,7 @@ const companyVerbs = {
   CANCEL_PLANNED: "will end the subscription of",
   CANCEL_UNDONE: "keeps the subscription of",
   PAYMENT_FAILED: "couldn't charge",
+  CONTACT_CHANGED: "changed the contact email of",
 } satisfies Record<CompanyEvent["action"], string>;
 
 const companyDetails: Partial<Record<CompanyEvent["action"], string>> = {
@@ -41,6 +42,7 @@ const companyDetails: Partial<Record<CompanyEvent["action"], string>> = {
   READ_ONLY_OFF: "Plan",
   CANCEL_PLANNED: "Subscription",
   PAYMENT_FAILED: "Amount",
+  CONTACT_CHANGED: "Contact email",
 };
 
 // What the extra line of an account event is about. The others have a reason.

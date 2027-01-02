@@ -1,3 +1,4 @@
+import { contactOf } from "./company-contact";
 import { build } from "./invite-email";
 import { DAYS_AFTER_VISIT, DAYS_WITHOUT_VISIT, formatVisit, type Visit } from "./visits";
 
@@ -8,8 +9,8 @@ type Common = { company: string; title: string };
 export type VisitNews = "scheduled" | "changed" | "cancelled";
 
 // To the tenant. `who` is empty when the company's own team comes.
-export function buildVisitEmail(input: Common & { news: VisitNews; visit: Visit; who?: string; home: string }) {
-  const { news, visit, who, company, title, home } = input;
+export function buildVisitEmail(input: Common & { news: VisitNews; visit: Visit; who?: string; home: string; contactEmail?: string | null }) {
+  const { news, visit, who, company, title, home, contactEmail } = input;
   const when = formatVisit(visit);
   const lines = {
     scheduled: ["A repair visit to your home is scheduled.", `When: ${when}`],
@@ -20,7 +21,7 @@ export function buildVisitEmail(input: Common & { news: VisitNews; visit: Visit;
     news === "cancelled" ? `Repair visit cancelled: ${title}` : `Repair visit ${news}: ${formatVisit(visit)}`,
     [...lines, ...(news === "cancelled" ? [] : [`Who: ${who ?? company}`]), `Request: ${title}`, `Home: ${home}`],
     { label: "See your request", url: siteUrl("/tenant/maintenance") },
-    `Questions? Contact ${company}.`
+    `Questions? Contact ${contactOf(company, contactEmail)}.`
   );
 }
 

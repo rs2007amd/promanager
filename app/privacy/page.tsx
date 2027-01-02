@@ -40,6 +40,7 @@ export default function PrivacyPage() {
       <Section title="2. What we collect">
         <ul>
           <li><strong>Accounts:</strong> name, email address, role, company, when the account was last used, and sign-in settings. For tenants, also a phone number if one is given.</li>
+          <li><strong>Company contact:</strong> an email address for tenants&apos; questions, if the company gives one. The emails we send to its tenants show it.</li>
           <li><strong>Rental records:</strong> properties and their addresses, units, leases with their dates, rent and security deposit, and charges with their status and payment method. For charges other than rent, also a description, and who added or cancelled them.</li>
           <li><strong>Maintenance requests:</strong> the title, description and photo a tenant sends, and the status.</li>
           <li><strong>Contractors:</strong> the name, trade and phone number a manager enters, and if they add them, an email address, license number, the date insurance expires, and notes.</li>

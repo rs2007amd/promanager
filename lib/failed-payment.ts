@@ -1,4 +1,5 @@
 import { nameCharges } from "./charges";
+import { contactOf, getContactEmail } from "./company-contact";
 import { sendEmail } from "./email";
 import { build } from "./invite-email";
 import { prisma } from "./prisma";
@@ -41,7 +42,7 @@ export async function tellPaymentFailed(sessionId: string): Promise<void> {
         canPay ? "You can try again, or pay by card instead." : `Please contact ${company.name} about how to pay.`,
       ],
       { label: canPay ? (isRent ? "Pay rent" : "Pay now") : "View your payments", url: `${site}/tenant/payments` },
-      `Your bank can tell you why it failed. Other questions? Contact ${company.name}.`
+      `Your bank can tell you why it failed. Other questions? Contact ${contactOf(company.name, await getContactEmail(company.id))}.`
     ));
 
     // The managers of a disabled company can't sign in
@@ -56,7 +57,7 @@ export async function tellPaymentFailed(sessionId: string): Promise<void> {
       select: { email: true },
     });
     const news = build(
-      `${isRent ? "Rent payment" : "Payment"} failed:: ${tenant.name}, ${label}`,
+      `${isRent ? "Rent payment" : "Payment"} failed: ${tenant.name}, ${label}`,
       [
         `The bank payment of ${money} from ${tenant.name} for ${label} ${unpaid}`,
         home,

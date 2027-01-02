@@ -276,7 +276,7 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
       };
       return Object.fromEntries(Object.entries(pages).map(([name, html]) => [name, usable(html)]));
     };
-    const team = ["Remove", "Send again", "Cancel", "Send invitation"];
+    const team = ["Remove", "Send again", "Cancel", "Send invitation", "Save contact email"];
     const everything = {
       dashboard: ["New lease"],
       properties: ["Add property"],
@@ -304,8 +304,8 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
       unit: ["Archive unit", "Delete unit"],
       archivedUnit: ["Delete unit"],
       tenant: ["Reset password", "Delete tenant"],
-      team: ["Remove", "Cancel"],
-      byAdmin: ["Remove", "Cancel"],
+      team: ["Remove", "Cancel", "Save contact email"],
+      byAdmin: ["Remove", "Cancel", "Save contact email"],
     });
     expect(await property()).not.toContain("Add a unit");
 

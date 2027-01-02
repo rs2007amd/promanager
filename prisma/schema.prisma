@@ -65,10 +65,19 @@ model Company {
   events         CompanyEvent[]
   invitations    Invitation[]
   plan           CompanyPlan?
+  contact        CompanyContact?
   contractors    Contractor[]
   workEvents     WorkEvent[]
 
   @@index([ownerId])
+}
+
+// Where the company's tenants can write to. A table of its own, so the app keeps
+// working while this migration is still being applied. See lib/company-contact.ts
+model CompanyContact {
+  companyId String  @id
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  email     String
 }
 
 enum PlanStatus {
@@ -162,6 +171,7 @@ enum CompanyAction {
   CANCEL_PLANNED
   CANCEL_UNDONE
   PAYMENT_FAILED
+  CONTACT_CHANGED
 }
 
 // Who added, changed, disabled or enabled a company, and what happened to its
