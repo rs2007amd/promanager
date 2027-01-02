@@ -64,7 +64,7 @@ export default async function TenantsPage() {
             <tbody>
               {tenants.map((t) => {
                 const lease = t.leases[0];
-                const { name, email, status } = t.contact;
+                const { name, subtitle, greyName, status } = t.contact;
                 return (
                   <tr key={t.id}>
                     <td>
@@ -78,8 +78,8 @@ export default async function TenantsPage() {
                             .toUpperCase()}
                         </span>
                         <span className="min-w-0">
-                          <span className="block font-medium break-words group-hover:text-brand">{name}</span>
-                          {email !== name && <span className="block truncate text-xs text-muted">{email ?? "No email"}</span>}
+                          <span className={`block font-medium break-words group-hover:text-brand ${greyName ? "text-muted" : ""}`}>{name}</span>
+                          {subtitle && <span className="block truncate text-xs text-muted">{subtitle}</span>}
                         </span>
                       </Link>
                       {status !== "JOINED" && (

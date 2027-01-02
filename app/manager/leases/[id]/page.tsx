@@ -55,10 +55,10 @@ export default async function LeasePage({
       label: "Tenant",
       value: (
         <>
-          <Link href={`/manager/tenants/${lease.tenantId}`} className="link">
+          <Link href={`/manager/tenants/${lease.tenantId}`} className={tenant.greyName ? "text-muted hover:text-brand" : "link"}>
             {tenant.name}
           </Link>
-          {tenant.email !== tenant.name && <span className="block truncate text-xs font-normal text-muted">{tenant.email ?? "No email"}</span>}
+          {tenant.subtitle && <span className="block truncate text-xs font-normal text-muted">{tenant.subtitle}</span>}
           {tenant.status !== "JOINED" && <span className="mt-1 block"><StatusBadge status={tenant.status} /></span>}
         </>
       ),
