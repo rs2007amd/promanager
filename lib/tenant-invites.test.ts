@@ -150,7 +150,6 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     sendEmail.mockReset().mockResolvedValue({ sent: true });
     signIn.mockReset().mockResolvedValue(undefined);
-    await prisma.rateLimit.deleteMany({ where: { key: { startsWith: "invite" } } });
     as(a.manager);
   });
   afterAll(async () => {
