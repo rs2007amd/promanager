@@ -274,7 +274,10 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
         team: await show(TeamPage()),
         byAdmin,
       };
-      return Object.fromEntries(Object.entries(pages).map(([name, html]) => [name, usable(html)]));
+      const found = Object.fromEntries(Object.entries(pages).map(([name, html]) => [name, usable(html)]));
+      // The last one on the team pages, and never locked
+      for (const page of ["team", "byAdmin"]) expect(found[page].pop()).toBe("Save contact email");
+      return found;
     };
     const team = ["Remove", "Send again", "Cancel", "Send invitation"];
     const everything = {

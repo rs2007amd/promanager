@@ -40,7 +40,7 @@ const ALLOWED = [
   // Repairs, including finding someone to do them
   "createContractor", "updateContractor", "deleteContractor", "assignRequest", "sendLinkAgain", "completeRequest", "reopenRequest", "deleteJobPhoto",
   // Keeping people out, and paying
-  "removeManagerFromProperty", "cancelInvite", "cancelTenantInvite", "removeTeamManager", "subscribe", "manageBilling",
+  "removeManagerFromProperty", "cancelInvite", "cancelTenantInvite", "removeTeamManager", "saveContactEmail", "subscribe", "manageBilling",
 ];
 const TENANT = ["submitMaintenanceRequest"];
 
@@ -182,6 +182,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
     expect(await tenants.cancelTenantInvite(w.invited.id, {})).toEqual({ ok: true });
     expect(await team.cancelInvite(w.company.id, w.invitation.id, {})).toEqual({ ok: true });
     expect(await team.removeTeamManager(w.company.id, w.manager.id, {})).toEqual({ ok: true });
+    expect(await team.saveContactEmail(w.company.id, {}, form({ contactEmail: `office@${tag}.test` }))).toMatchObject({ ok: true });
 
     expect(await leases.endLease(w.lease.id, {})).toMatchObject({ ok: true });
     // Its history means it can't be deleted, only archived

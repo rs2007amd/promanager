@@ -1,6 +1,7 @@
-import { cancelInvite, removeTeamManager, sendAgain, sendInvitation } from "@/app/team-actions";
+import { cancelInvite, removeTeamManager, saveContactEmail, sendAgain, sendInvitation } from "@/app/team-actions";
 import type { getTeam } from "@/lib/team";
 import { ActionButton } from "./action-button";
+import { ContactEmailForm } from "./contact-email-form";
 import { InviteForm } from "./invite-form";
 import { LocalTime } from "./local-time";
 import { LockedForm } from "./locked";
@@ -8,7 +9,7 @@ import { Badge, StatusBadge } from "./status-badge";
 
 // The managers of one company, for its owner and for admins
 export function Team({ team, readOnly }: { team: NonNullable<Awaited<ReturnType<typeof getTeam>>>; readOnly: boolean }) {
-  const { company, properties, managers, invitations } = team;
+  const { company, contactEmail, properties, managers, invitations } = team;
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
@@ -81,7 +82,7 @@ export function Team({ team, readOnly }: { team: NonNullable<Awaited<ReturnType<
         </section>
       </div>
 
-      <aside className="lg:col-span-2">
+      <aside className="space-y-8 lg:col-span-2">
         <section className="card space-y-4">
           <h2 className="section-title">Invite a manager</h2>
           <p className="text-sm text-muted">
@@ -91,6 +92,14 @@ export function Team({ team, readOnly }: { team: NonNullable<Awaited<ReturnType<
           <LockedForm locked={readOnly} note="This company is read-only, so nobody can be invited.">
             <InviteForm action={sendInvitation.bind(null, company.id)} properties={properties} />
           </LockedForm>
+        </section>
+        <section className="card space-y-4">
+          <h2 className="section-title">Contact for tenants</h2>
+          <p className="text-sm text-muted">
+            Where tenants of {company.name} can write with questions. It is shown in the emails they get, such as rent
+            reminders and news about charges and repairs.
+          </p>
+          <ContactEmailForm action={saveContactEmail.bind(null, company.id)} current={contactEmail} />
         </section>
       </aside>
     </div>

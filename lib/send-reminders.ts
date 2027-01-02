@@ -3,6 +3,7 @@ import { refreshVerifying } from "@/lib/bank-verification";
 import { nameCharges } from "@/lib/charges";
 import { sendEmail } from "@/lib/email";
 import { startOfDayUtc } from "@/lib/expiry";
+import { getContactEmails } from "@/lib/company-contact";
 import { buildReminderEmail } from "@/lib/reminder-email";
 import { reminderKindFor } from "@/lib/reminders";
 import { prisma } from "@/lib/prisma";
@@ -46,7 +47,7 @@ export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereI
         include: {
           unit: {
             include: {
-              property: { select: { name: true, state: true, zip: true, company: { select: { name: true, onlinePayments: true } } } },
+              property: { select: { name: true, state: true, zip: true, companyId: true, company: { select: { name: true, onlinePayments: true } } } },
             },
           },
         },
@@ -54,7 +55,11 @@ export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereI
     },
   });
 
-  const [names, contacts] = await Promise.all([nameCharges(payments), getContacts(payments.map((p) => p.lease.tenantId))]);
+  const [names, contacts, companyEmails] = await Promise.all([
+    nameCharges(payments),
+    getContacts(payments.map((p) => p.lease.tenantId)),
+    getContactEmails(payments.map((p) => p.lease.unit.property.companyId)),
+  ]);
   const result = { checked: payments.length, sent: 0, alreadySent: 0, notConfigured: 0, noAddress: 0, failed: 0 };
 
   for (const payment of payments) {
@@ -99,6 +104,7 @@ export async function sendReminders(now = new Date(), only: Prisma.CompanyWhereI
       payUrl: tenant.hasLogin ? `${baseUrl}/tenant/payments` : null,
       note: tenant.hasLogin ? undefined : noLoginYet(company),
       companyName: company,
+      contactEmail: companyEmails.get(unit.property.companyId),
       payOnline: unit.property.company.onlinePayments,
       verifyBank: payment.status === "VERIFYING",
     });

@@ -1,3 +1,4 @@
+import { contactOf } from "./company-contact";
 import type { ReminderKindName } from "./reminders";
 
 export type ReminderEmailInput = {
@@ -11,6 +12,7 @@ export type ReminderEmailInput = {
   payUrl: string | null; // none for a tenant who can't sign in yet
   note?: string; // what they can do instead
   companyName: string;
+  contactEmail?: string; // the company's, if it set one
   payOnline: boolean; // whether the company takes rent online
   verifyBank?: boolean; // a bank payment is waiting for the tenant to verify the account
 };
@@ -51,6 +53,10 @@ export function buildReminderEmail(input: ReminderEmailInput) {
     : null;
   const linkLabel = verify ? "Verify your bank account to finish paying" : input.payOnline ? "Pay online or view your payments" : "View your payments";
 
+  const questions = input.contactEmail
+    ? `Questions? Contact ${contactOf(input.companyName, input.contactEmail)}.`
+    : "Contact your property manager if you have any questions.";
+
   const text = [
     `Hello ${input.tenantName},`,
     "",
@@ -60,7 +66,7 @@ export function buildReminderEmail(input: ReminderEmailInput) {
     "",
     ...(input.payUrl ? [`${linkLabel}: ${input.payUrl}`, ""] : []),
     ...(input.note ? [input.note, ""] : []),
-    "Contact your property manager if you have any questions.",
+    questions,
     "",
     input.companyName,
   ].join("\n");
@@ -69,7 +75,7 @@ export function buildReminderEmail(input: ReminderEmailInput) {
 <p>Hello ${escapeHtml(input.tenantName)},</p>
 <p>${escapeHtml(intro)}</p>${verify ? `\n<p>${escapeHtml(verify)}</p>` : ""}
 <p>Home: ${escapeHtml(input.unitLabel)}</p>
-${input.payUrl ? `<p><a href="${escapeHtml(input.payUrl)}">${linkLabel}</a></p>\n` : ""}${input.note ? `<p>${escapeHtml(input.note)}</p>\n` : ""}<p style="color: #555;">Contact your property manager if you have any questions.</p>
+${input.payUrl ? `<p><a href="${escapeHtml(input.payUrl)}">${linkLabel}</a></p>\n` : ""}${input.note ? `<p>${escapeHtml(input.note)}</p>\n` : ""}<p style="color: #555;">${escapeHtml(questions)}</p>
 <p>${escapeHtml(input.companyName)}</p>
 </div>`;
 

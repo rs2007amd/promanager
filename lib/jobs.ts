@@ -1,6 +1,7 @@
 import type { Prisma } from "./generated/prisma/client";
 import type { WorkAction } from "./generated/prisma/enums";
 import { sendEmail } from "./email";
+import { getContactEmail } from "./company-contact";
 import { buildContractorNews, buildJobEmail, buildVisitEmail, buildVisitOffEmail, jobUrl, type VisitNews } from "./job-email";
 import { generateLoginToken, hashLoginToken, isWellFormedLoginToken } from "./login-link";
 import { deletePhoto } from "./photos";
@@ -125,9 +126,10 @@ export async function assignJob(mine: ManagerFilters, actor: Actor, requestId: s
   const news: VisitNews = !newVisit ? "cancelled" : oldVisit ? "changed" : "scheduled";
   const offVisit = oldVisit && !visitPassed(oldVisit, now) ? oldVisit : null;
   const visitOff = sameContractor && !newVisit;
+  const contactEmail = await getContactEmail(mine.companyId);
   const [tenant, sent, offSent] = await Promise.all([
     newVisit || oldVisit
-      ? trySend({ to: request.tenant.user.email!, ...buildVisitEmail({ ...common, news, visit: (newVisit ?? oldVisit)!, who: contractor?.name, home: homeOf(request) }) })
+      ? trySend({ to: request.tenant.user.email!, ...buildVisitEmail({ ...common, news, visit: (newVisit ?? oldVisit)!, who: contractor?.name, home: homeOf(request), contactEmail }) })
       : undefined,
     !contractor || visitOff ? null : (token ? trySend({ to: contractor.email!, ...buildJobEmail({ ...common, visit: newVisit, url: jobUrl(token), updated: sameContractor }) }) : ("no_email" as const)),
     !off ? null : (off.email && offVisit

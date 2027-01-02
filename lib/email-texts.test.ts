@@ -28,6 +28,7 @@ it("fills in every blank in the emails", () => {
     buildInactivityEmail({ name, disableDateLabel: "January 8, 2027", loginUrl: url }),
     buildSignupEmail(url, 24), buildAlreadySignedUpEmail(), ...[1, 9].map((units) => buildTrialReminder({ company, trialEndsAt: visit.date, units, now: new Date("2027-01-01T00:00:00Z"), place })),
     ...(["BEFORE_DUE", "ON_DUE", "OVERDUE"] as const).flatMap((kind) => [buildReminderEmail({ ...reminder, kind }), buildReminderEmail({ ...reminder, kind, isRent: false, verifyBank: true }), buildReminderEmail({ ...reminder, kind, payUrl: null, note: "Note" })]),
+    buildReminderEmail({ ...reminder, kind: "ON_DUE", contactEmail: "help@acme.test" }), buildDisabledEmail({ name, kind: "reset", contact: company }),
   ];
   for (const { subject, text, html } of mails) expect(subject + text + html).not.toMatch(/\$\{|\bundefined\b|\bnull\b|\bNaN\b|\[object/);
   expect(buildTenantHasAccountEmail(about).text).toContain(`If it is with ${company}, just sign in.`);

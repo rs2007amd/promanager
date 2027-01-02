@@ -1,4 +1,5 @@
 import { money } from "./charges";
+import { contactOf, getContactEmail } from "./company-contact";
 import { sendEmail } from "./email";
 import { build } from "./invite-email";
 import { prisma } from "./prisma";
@@ -25,7 +26,7 @@ export async function tellTenantAboutCharge(
     const due = charge.dueDate.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
     const details = [`For: ${charge.description}`, `Amount: ${amount}`, `Due: ${due}`, `Home: ${unit.property.name}, Unit ${unit.unitNumber}`];
     const url = `${(process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || "http://localhost:3000").replace(/\/+$/, "")}/tenant/payments`;
-    const questions = `Questions? Contact ${company.name}.`;
+    const questions = `Questions? Contact ${contactOf(company.name, await getContactEmail(unit.property.companyId))}.`;
 
     const message =
       news === "added"

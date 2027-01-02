@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireSignedIn } from "@/lib/authz";
 import type { FormState } from "@/lib/form-state";
 import { readAccess } from "@/lib/read-access";
-import { cancelInvitation, inviteManager, removeFromCompany, resendInvitation } from "@/lib/team";
+import { cancelInvitation, inviteManager, removeFromCompany, resendInvitation, setContactEmail } from "@/lib/team";
 import { managerSchema } from "@/lib/validation/tenant-lease";
 
 // For a company's owner, and for admins. The company comes from the page, so
@@ -53,6 +53,20 @@ export async function sendInvitation(companyId: string, _prev: FormState, formDa
   if (result !== "ok") return aboutEmail.includes(result) ? refuse(messages[result]) : { error: messages[result], values };
   refresh();
   return { ok: true, message: `Invitation sent to ${email}.` };
+}
+
+export async function saveContactEmail(companyId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { user } = await requireSignedIn();
+  const values = { contactEmail: String(formData.get("contactEmail") ?? "").trim() };
+  const parsed = managerSchema.shape.email.safeParse(values.contactEmail);
+  if (values.contactEmail && (!parsed.success || values.contactEmail.length > 254)) {
+    return { error: "Please fix the highlighted fields.", fieldErrors: { contactEmail: ["Enter a valid email address"] }, values };
+  }
+  const email = parsed.success ? parsed.data : null;
+  const result = await setContactEmail(user.id, String(companyId), email);
+  if (result !== "ok") return { error: messages[result], values };
+  refresh();
+  return { ok: true, message: email ? `Saved. Emails to tenants now show ${email}.` : "Saved. Emails to tenants show only the company's name.", values: { contactEmail: email ?? "" } };
 }
 
 export async function sendAgain(companyId: string, id: string, _prev: FormState): Promise<FormState> {

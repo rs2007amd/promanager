@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { isDisabled } from "@/lib/accounts";
 import { resetPassword } from "@/lib/change-password";
 import { clientIp } from "@/lib/client-ip";
+import { contactOf, getContactEmail } from "@/lib/company-contact";
 import { sendEmail } from "@/lib/email";
 import type { FormState } from "@/lib/form-state";
 import {
@@ -112,13 +113,15 @@ async function requestLink(kind: AccountLink, formData: FormData): Promise<Login
 async function sendLink(kind: AccountLink, email: string, callbackUrl: string | undefined) {
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, name: true },
+    select: { id: true, name: true, role: true, company: { select: { id: true, name: true } } },
   });
   if (!user) return;
   // The page can't say this, because anyone can type in any address
   if (await isDisabled(user.id)) {
     try {
-      await sendEmail({ to: email, ...buildDisabledEmail({ name: user.name, kind }) });
+      const contactEmail = user.role === "TENANT" && user.company ? await getContactEmail(user.company.id) : null;
+      const contact = contactEmail && contactOf(user.company!.name, contactEmail);
+      await sendEmail({ to: email, ...buildDisabledEmail({ name: user.name, kind, contact }) });
     } catch (error) {
       console.error("Account turned off email failed", error);
       await refundAttempt(LOGIN_LINK_LIMIT, email);
