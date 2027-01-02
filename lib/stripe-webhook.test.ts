@@ -102,7 +102,7 @@ describe("handleCheckoutPaid", () => {
       { payment_intent: "pi_cs_new", reason: "duplicate" },
       { idempotencyKey: "duplicate-rent-cs_new" }
     );
-    expect(recordRefund).toHaveBeenCalledWith("pay_1", { id: "re_1" });
+    expect(recordRefund).toHaveBeenCalledWith("pay_1", "cs_new", { id: "re_1" });
     expect(recordPaid).not.toHaveBeenCalled();
   });
 

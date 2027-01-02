@@ -12,6 +12,8 @@ type Charge = Pick<Payment, "id" | "leaseId" | "amount" | "periodMonth">;
 // One PAID event per charge: a second payment for it is refunded
 export const paidKey = (paymentId: string) => `paid-${paymentId}`;
 
+const failedKey = (refundId: string) => `${refundId}-failed`;
+
 // The charge's name is copied, as cancelling a charge deletes it
 async function describe(charge: Charge) {
   return { paymentId: charge.id, leaseId: charge.leaseId, amount: charge.amount, charge: (await nameCharges([charge])).get(charge.id)! };
@@ -42,13 +44,15 @@ export async function recordBankStep(sessionId: string, action: "VERIFYING" | "F
   if (payment?.status === action) await recordOnline(payment, { key: `${action.toLowerCase()}-${sessionId}`, action });
 }
 
-// Made by the app for a second payment, or by hand in the Stripe Dashboard
-export async function recordRefund(paymentId: string, refund: Pick<Stripe.Refund, "id" | "amount" | "reason">, failed = false): Promise<void> {
+// Made by the app for a second payment, or by hand in the Stripe Dashboard. The
+// Checkout page that was refunded tells whether it is the payment the charge was
+// paid with. Any other is a second one, and the charge keeps its own payment.
+export async function recordRefund(paymentId: string, sessionId: string, refund: Pick<Stripe.Refund, "id" | "amount">, failed = false): Promise<void> {
   const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
   if (!payment) return;
   await recordOnline(payment, {
-    key: failed ? `${refund.id}-failed` : refund.id,
-    action: failed ? "REFUND_FAILED" : refund.reason === "duplicate" ? "DUPLICATE_REFUNDED" : "REFUNDED",
+    key: failed ? failedKey(refund.id) : refund.id,
+    action: failed ? "REFUND_FAILED" : payment.stripeSessionId === sessionId ? "REFUNDED" : "DUPLICATE_REFUNDED",
     amount: refund.amount / 100,
   });
 }
@@ -73,6 +77,27 @@ export async function markPaidByHand(charge: Charge, method: string, byName: str
     if (!tablesMissing(error)) throw error;
     return (await prisma.payment.updateMany(paid)).count > 0;
   }
+}
+
+// The badge of each charge whose payment was given back, in full or in part. It
+// still counts as paid, so it isn't owed again. Refunds of a second payment, and
+// ones that failed, don't count.
+export async function getRefundLabels(payments: Pick<Payment, "id" | "amount" | "status">[]): Promise<Map<string, { status: string; label: string }>> {
+  const paid = payments.filter((p) => p.status === "PAID");
+  const events = await prisma.paymentEvent.findMany({
+    where: { paymentId: { in: paid.map((p) => p.id) }, action: { in: ["REFUNDED", "REFUND_FAILED"] } },
+    select: { key: true, action: true, paymentId: true, amount: true },
+  });
+  const keys = new Set(events.map((e) => e.key));
+  const labels = new Map<string, { status: string; label: string }>();
+  for (const { id, amount } of paid) {
+    const cents = events
+      .filter((e) => e.paymentId === id && e.action === "REFUNDED" && !keys.has(failedKey(e.key)))
+      .reduce((sum, e) => sum + Math.round(Number(e.amount) * 100), 0);
+    if (cents >= Math.round(Number(amount) * 100)) labels.set(id, { status: "REFUNDED", label: "Refunded" });
+    else if (cents > 0) labels.set(id, { status: "PAID", label: `Paid · ${money(cents / 100)} refunded` });
+  }
+  return labels;
 }
 
 const ONLINE = ["card", "link", "us_bank_account"];
