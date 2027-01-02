@@ -36,7 +36,7 @@ const ALLOWED = [
   // Getting down to 3 units
   "deleteProperty", "deleteUnit", "archive", "endLease", "deleteTenant",
   // Tenants notice no difference
-  "markPaymentPaid", "cancelCharge", "resetTenantPassword",
+  "markPaymentPaid", "cancelCharge", "sendPasswordReset",
   // Repairs, including finding someone to do them
   "createContractor", "updateContractor", "deleteContractor", "assignRequest", "sendLinkAgain", "completeRequest", "reopenRequest", "deleteJobPhoto",
   // Keeping people out, and paying
@@ -178,7 +178,7 @@ describe.skipIf(!process.env.CI)("a read-only company (database)", () => {
     const due = new Date();
     const oneOff = await prisma.payment.create({ data: { leaseId: w.lease.id, amount: 75, dueDate: due, oneOff: { create: { leaseId: w.lease.id, description: "Lock change", amount: 75, dueDate: due, addedByName: "Pat" } } } });
     expect(await leases.cancelCharge(oneOff.id, {})).toEqual({ ok: true });
-    expect(await tenants.resetTenantPassword(w.tenant.tenant!.id, {})).toHaveProperty("message");
+    expect(await tenants.sendPasswordReset(w.tenant.tenant!.id, {})).toHaveProperty("message");
     expect(await tenants.cancelTenantInvite(w.invited.id, {})).toEqual({ ok: true });
     expect(await team.cancelInvite(w.company.id, w.invitation.id, {})).toEqual({ ok: true });
     expect(await team.removeTeamManager(w.company.id, w.manager.id, {})).toEqual({ ok: true });

@@ -5,12 +5,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { refuseReadOnly, requireManagerFilters } from "@/lib/authz";
-import { replacePassword } from "@/lib/change-password";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "@/lib/form-state";
-import { generateTempPassword } from "@/lib/passwords";
 import { getContact } from "@/lib/tenant-contact";
 import { addWithoutInviting, cancelTenantInvitation, inviteTenant, type SendResult } from "@/lib/tenant-invites";
+import { TENANT_RESET_HOURS, sendTenantReset } from "@/lib/tenant-reset";
 import { invitedTenantSchema, tenantSchema } from "@/lib/validation/tenant-lease";
 
 function toValues(formData: FormData) {
@@ -135,7 +134,7 @@ export async function updateTenant(
 
   const tenant = await prisma.tenant.findUnique({
     where: { ...mine.editableTenant, id: tenantId },
-    select: { userId: true },
+    select: { userId: true, user: { select: { email: true } } },
   });
   if (!tenant) return { error: "Tenant not found." };
 
@@ -158,6 +157,8 @@ export async function updateTenant(
         where: { id: tenantId },
         data: { phone },
       }),
+      // Links sent to the address they had before stop working
+      ...("email" in user && user.email !== tenant.user.email ? [prisma.loginToken.deleteMany({ where: { userId: tenant.userId } })] : []),
     ]);
   } catch (e) {
     if (isDuplicate(e)) return duplicateEmail(formData);
@@ -168,25 +169,18 @@ export async function updateTenant(
   return { ok: true };
 }
 
-export async function resetTenantPassword(
-  tenantId: string,
-  _prev: FormState
-): Promise<FormState> {
-  const mine = await requireManagerFilters();
+const resetMessages = {
+  not_found: "Tenant not found.",
+  no_login: "This tenant has no login yet. Send them an invitation instead.",
+  disabled: "This tenant's account is turned off, so they can't sign in. Only an admin can turn it on again.",
+  too_many: "Too many password reset emails to this tenant today. Try again tomorrow.",
+  not_sent: "The email couldn't be sent. Try again later.",
+};
 
-  const tenant = await prisma.tenant.findUnique({
-    where: { ...mine.editableTenant, id: tenantId },
-    select: { userId: true, user: { select: { email: true } } },
-  });
-  if (!tenant) return { error: "Tenant not found." };
-  if (!tenant.user.email) return { error: "This tenant has no login yet. Send them an invitation instead." };
-
-  const tempPassword = generateTempPassword();
-  await replacePassword(tenant.userId, tempPassword);
-
-  return {
-    message: `New temporary password: ${tempPassword}  Copy it now and share it with the tenant. It is shown only once. They were signed out on every device.`,
-  };
+export async function sendPasswordReset(tenantId: string, _prev: FormState): Promise<FormState> {
+  const result = await sendTenantReset(await requireManagerFilters(), String(tenantId));
+  if (!result.ok) return { error: resetMessages[result.reason] };
+  return { ok: true, message: `Password reset email sent to ${result.email}. The link works once, for ${TENANT_RESET_HOURS} hours.` };
 }
 
 // `hadLogin` is what the page said, so nobody deletes a login they weren't told about

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { afterAll, describe, expect, it } from "vitest";
 import { checkSession, setAccountDisabled } from "./accounts";
-import { changePassword, checkNewPassword, replacePassword, resetPassword } from "./change-password";
+import { changePassword, checkNewPassword, resetPassword } from "./change-password";
 import { generateLoginToken, type LinkKind } from "./login-link";
 import { prisma } from "./prisma";
 import { testCompany } from "./test-company";
@@ -71,14 +71,6 @@ describe.skipIf(!process.env.CI)("changePassword (database)", () => {
     return token;
   };
   const reset = (token: unknown, next = NEW, confirm = next) => resetPassword({ token, next, confirm });
-
-  it("a manager's reset ends every session", async () => {
-    const id = await add();
-    await replacePassword(id, NEW);
-    expect(await works(id, NEW)).toBe(true);
-    for (const at of [0, 1, Date.now() - 5000]) expect(await valid(id, at)).toBe(false);
-    expect(await valid(id, Date.now() + 1000)).toBe(true);
-  });
 
   it("a reset link works once and ends every session", async () => {
     const id = await add();

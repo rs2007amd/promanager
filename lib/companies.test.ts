@@ -29,7 +29,7 @@ import {
 import PropertyPage from "@/app/manager/properties/[id]/page";
 import EditUnitPage from "@/app/manager/properties/[id]/units/[unitId]/page";
 import PropertiesPage from "@/app/manager/properties/page";
-import { createTenant, deleteTenant, resetTenantPassword, updateTenant } from "@/app/manager/tenants/actions";
+import { createTenant, deleteTenant, sendPasswordReset, updateTenant } from "@/app/manager/tenants/actions";
 import TenantPage from "@/app/manager/tenants/[id]/page";
 import TenantsPage from "@/app/manager/tenants/page";
 import { createRentCheckout } from "@/app/tenant/actions";
@@ -238,7 +238,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
         expect(await markPaymentPaid(them.payment.id, {}, form({ method: "cash" }))).toMatchObject(notFound);
         for (const id of [them.tenant.id, theirTenant]) {
           expect(await updateTenant(id, {}, form({ name: "Bad", email: `bad@${tag}.test`, phone: "" }))).toMatchObject(notFound);
-          expect(await resetTenantPassword(id, {})).toMatchObject(notFound);
+          expect(await sendPasswordReset(id, {})).toMatchObject(notFound);
           expect(await deleteTenant(id, true, {})).toMatchObject(notFound);
         }
         expect(await completeRequest(them.request.id, {}, form({ cost: "1" }))).toMatchObject(notFound);

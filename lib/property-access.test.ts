@@ -15,7 +15,7 @@ import {
   updateProperty,
   updateUnit,
 } from "@/app/manager/properties/actions";
-import { createTenant, deleteTenant, resetTenantPassword, updateTenant } from "@/app/manager/tenants/actions";
+import { createTenant, deleteTenant, sendPasswordReset, updateTenant } from "@/app/manager/tenants/actions";
 import { createRentCheckout } from "@/app/tenant/actions";
 import { completeRequest } from "@/app/manager/maintenance/actions";
 import { getDashboardStats } from "./dashboard";
@@ -202,7 +202,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
     expect(await endLease(lease.id, {})).toMatchObject(notFound);
     expect(await markPaymentPaid(lease.payments[0].id, {}, form({ method: "cash" }))).toMatchObject(notFound);
     expect(await updateTenant(tenant.id, {}, form({ name: "Bad", email: `x@${tag}.test`, phone: "" }))).toMatchObject(notFound);
-    expect(await resetTenantPassword(tenant.id, {})).toMatchObject(notFound);
+    expect(await sendPasswordReset(tenant.id, {})).toMatchObject(notFound);
     expect(await deleteTenant(tenant.id, true, {})).toMatchObject(notFound);
     expect(await completeRequest(request.id, {}, form({}))).toMatchObject(notFound);
     await expect(createRentCheckout(lease.payments[0].id)).rejects.toThrow("Forbidden");
@@ -251,7 +251,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
     await addLease(tenant.id, theirs.units[0].id, "ACTIVE");
     expect(await (await seen(limited)).tenant(tenant.id)).toBe(true);
     expect(await (await seen(limited)).editable(tenant.id)).toBe(false);
-    expect(await resetTenantPassword(tenant.id, {})).toEqual({ error: "Tenant not found." });
+    expect(await sendPasswordReset(tenant.id, {})).toEqual({ error: "Tenant not found." });
   });
 
   it("gives a limited manager the property they add", async () => {

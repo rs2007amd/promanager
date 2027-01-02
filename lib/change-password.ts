@@ -33,16 +33,6 @@ export async function endSessions(tx: Prisma.TransactionClient, userId: string, 
   await tx.loginToken.deleteMany({ where: { userId } });
 }
 
-// For a manager resetting a tenant's password. Ends all their sessions, in
-// case someone else had got in.
-export async function replacePassword(userId: string, password: string) {
-  const passwordHash = await bcrypt.hash(password, 12);
-  await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: userId }, data: { passwordHash } });
-    await endSessions(tx, userId, null);
-  });
-}
-
 export type ResetResult = { ok: true; email: string } | { ok: false; reason: "expired" | "invalid"; problem?: PasswordProblem };
 
 // Sets a new password with an emailed link, and ends all sessions. Two-step

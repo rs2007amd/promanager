@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -13,11 +14,11 @@ import { addCharge, cancelCharge, createLease } from "@/app/manager/leases/actio
 import NewLeasePage from "@/app/manager/leases/new/page";
 import LeasesPage from "@/app/manager/leases/page";
 import DashboardPage from "@/app/manager/page";
-import { cancelTenantInvite, createTenant, deleteTenant, resetTenantPassword, sendTenantInvitation, updateTenant } from "@/app/manager/tenants/actions";
+import { cancelTenantInvite, createTenant, deleteTenant, sendPasswordReset, sendTenantInvitation, updateTenant } from "@/app/manager/tenants/actions";
 import TenantPage from "@/app/manager/tenants/[id]/page";
 import TenantsPage from "@/app/manager/tenants/page";
 import { checkSession, setAccountDisabled } from "./accounts";
-import { replacePassword } from "./change-password";
+import { resetPassword } from "./change-password";
 import { disableUnused } from "./disable-unused";
 import { tellPaymentFailed } from "./failed-payment";
 import { Prisma } from "./generated/prisma/client";
@@ -175,11 +176,11 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     for (const html of [await show(TenantsPage()), await show(TenantPage(params(id)))]) {
       expect(html).toContain(email);
       expect(html).toContain(">Invited<");
-      expect(html).not.toContain("Reset password");
+      expect(html).not.toContain("Send password reset email");
     }
     // Nothing to sign in to yet
     expect(await login(email, "")).toEqual({ ok: false, reason: "invalid" });
-    expect(await resetTenantPassword(id, {})).toMatchObject({ error: expect.stringContaining("no login") });
+    expect(await sendPasswordReset(id, {})).toMatchObject({ error: expect.stringContaining("no login") });
 
     expect(await show(JoinPage(search({ token })))).toContain(email);
     // Typing mistakes don't use up the link
@@ -199,7 +200,7 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     expect(await history(userId)).toEqual(["INVITED", "JOINED"]);
     const page = await show(TenantPage(params(id)));
     expect(page).toContain("accepted the invitation and joined");
-    expect(page).toContain("Reset password");
+    expect(page).toContain("Send password reset email");
     expect(page).not.toContain(">Invited<");
   });
 
@@ -509,7 +510,7 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
   it("invites an existing tenant who never signed in, which replaces the temporary password", async () => {
     const old = await addUser("TENANT", a.company.id);
     const id = old.tenant!.id;
-    await replacePassword(old.id, "temporary one");
+    await prisma.user.update({ where: { id: old.id }, data: { passwordHash: await bcrypt.hash("temporary one", 4) } });
     expect(await show(TenantPage(params(id)))).toContain("Send invitation");
     // Always at the address of the account, whatever the form says
     const other = newEmail();
@@ -522,6 +523,65 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     expect(await login(old.email!, PASSWORD)).toMatchObject({ ok: true });
     expect(await sendTenantInvitation(id, {})).toMatchObject({ error: expect.stringContaining("uses their account already") });
     expect(await show(TenantPage(params(id)))).not.toContain("Send invitation");
+  });
+
+  it("emails a tenant a link to choose a new password, and the manager never sees one", async () => {
+    const old = "the old password";
+    const add = async (company = a) => {
+      const user = await addUser("TENANT", company.company.id);
+      await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(old, 4) } });
+      return { id: user.tenant!.id, userId: user.id, email: user.email! };
+    };
+    const resetToken = (email: string) => new URL(mailsTo(email).at(-1).text.match(/https?:\S+\/login\/reset\S+/)[0]).searchParams.get("token")!;
+    const choose = (token: string) => resetPassword({ token, next: PASSWORD, confirm: PASSWORD });
+    const t = await add();
+    const html = await show(TenantPage(params(t.id)));
+    expect(html).toContain("Send password reset email");
+    expect(html).not.toMatch(/temporary password\./);
+
+    const sent = await sendPasswordReset(t.id, {});
+    expect(sent).toEqual({ ok: true, message: `Password reset email sent to ${t.email}. The link works once, for 24 hours.` });
+    const first = resetToken(t.email);
+    expect(JSON.stringify(sent)).not.toContain(first);
+    expect(mailsTo(t.email)[0].text).toContain(`from ${a.company.name} sent you this link`);
+    // Nothing changes until they use it, and only the newest one works
+    expect(await login(t.email, old)).toMatchObject({ ok: true });
+    await sendPasswordReset(t.id, {});
+    const second = resetToken(t.email);
+    expect(await choose(first)).toMatchObject({ ok: false });
+    // An email that fails doesn't end the link they have
+    sendEmail.mockRejectedValueOnce(new Error("offline"));
+    expect(await sendPasswordReset(t.id, {})).toMatchObject({ error: expect.stringContaining("couldn't be sent") });
+    const { expiresAt } = await prisma.loginToken.findUniqueOrThrow({ where: { tokenHash: hashLoginToken(second, "reset") } });
+    expect(Math.round((expiresAt.getTime() - Date.now()) / 3_600_000)).toBe(24);
+    const before = Date.now() - 1000;
+    expect(await choose(second)).toMatchObject({ ok: true });
+    expect(await choose(second)).toMatchObject({ ok: false });
+    expect(await login(t.email, old)).toMatchObject({ ok: false });
+    expect(await login(t.email, PASSWORD)).toMatchObject({ ok: true });
+    expect(await checkSession(t.userId, "TENANT", { twoStep: false, signedInAt: before })).toBe("ended");
+
+    // A corrected address ends the link that went to the wrong one
+    as(a.manager);
+    await sendPasswordReset(t.id, {});
+    const wrong = resetToken(t.email);
+    expect(await updateTenant(t.id, {}, form({ name: "Same", email: t.email, phone: "" }))).toMatchObject({ ok: true });
+    expect(await prisma.loginToken.count({ where: { userId: t.userId, usedAt: null } })).toBe(1);
+    expect(await updateTenant(t.id, {}, form({ name: "Same", email: newEmail(), phone: "" }))).toMatchObject({ ok: true });
+    expect(await choose(wrong)).toMatchObject({ ok: false });
+
+    // Not for another company's tenant, or one whose account is turned off
+    sendEmail.mockClear();
+    const foreign = await add(b);
+    expect(await sendPasswordReset(foreign.id, {})).toEqual({ error: "Tenant not found." });
+    const off = await add();
+    await prisma.accountState.create({ data: { userId: off.userId, disabledAt: new Date() } });
+    expect(await sendPasswordReset(off.id, {})).toMatchObject({ error: expect.stringContaining("turned off") });
+    expect(sendEmail).not.toHaveBeenCalled();
+    // At most five a day
+    const many = await add();
+    for (let i = 0; i < 5; i++) expect(await sendPasswordReset(many.id, {})).toMatchObject({ ok: true });
+    expect(await sendPasswordReset(many.id, {})).toMatchObject({ error: expect.stringContaining("Too many") });
   });
 
   it("stops an existing tenant's link once they sign in or their address changes", async () => {
