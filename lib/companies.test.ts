@@ -605,6 +605,14 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
       const list = html.split(">History</h2>")[1]?.split("</ul>")[0] ?? "";
       return list.split("<li").slice(1).map((li) => li.split("</p>")[0].replace(/^[^>]*>/, "").replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'"));
     };
+    // The status of the charge, on the manager's page and the tenant's
+    const badges = async () => {
+      const status = (html: string) => html.split('data-label="Status"')[1].split("</td>")[0].replace(/^[^>]*>/, "").replace(/<[^>]+>/g, "");
+      as(w.all.id);
+      const manager = status(await show(LeasePage({ params: Promise.resolve({ id: w.lease.id }) } as Parameters<typeof LeasePage>[0])));
+      as(w.tenantUser.id, "TENANT");
+      return [manager, status(await show(TenantPayments()))];
+    };
     const ten = w.tenantUser.name;
     expect(await history()).toEqual([]);
 
@@ -627,13 +635,19 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
     await tell("completed", card, "paid");
     const duplicate = { id: `re_dup_${tag}`, amount: 50000, reason: "duplicate", payment_intent: "pi_2" };
     refund.mockResolvedValue(duplicate);
-    listSessions.mockResolvedValue({ data: [{ metadata: { paymentId: w.payment.id } }] });
+    const refundOf = (id: string) => listSessions.mockResolvedValue({ data: [{ id, metadata: { paymentId: w.payment.id } }] });
+    refundOf(bank);
     await tell("async_payment_succeeded", bank, "paid");
     await send("refund.created", duplicate);
+    // The charge keeps its own payment
+    expect(await badges()).toEqual(["Paid (bank)", "Paid"]);
     // By hand in the Stripe Dashboard, in part, and it bounces
+    refundOf(card);
     const byHand = { id: `re_hand_${tag}`, amount: 12550, reason: null, payment_intent: "pi_1" };
     await send("refund.created", byHand);
+    expect(await badges()).toEqual(["Paid · $125.50 refunded", "Paid · $125.50 refunded"]);
     await send("refund.failed", byHand);
+    expect(await badges()).toEqual(["Paid (bank)", "Paid"]);
     // A subscription's refund, when both use one Stripe account
     listSessions.mockResolvedValue({ data: [{ metadata: {} }] });
     await send("refund.created", { ...byHand, id: `re_sub_${tag}` });
@@ -644,6 +658,22 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
       `${ten} paid online by bank: January 1970, $500`,
       ...before,
     ]);
+
+    // All of it, in two parts, whatever reason was chosen in Stripe. It isn't owed again.
+    refundOf(card);
+    await send("refund.created", { ...byHand, id: `re_part_${tag}`, amount: 20000, reason: "duplicate" });
+    expect(await badges()).toEqual(["Paid · $200 refunded", "Paid · $200 refunded"]);
+    await send("refund.created", { ...byHand, id: `re_rest_${tag}`, amount: 30000 });
+    expect(await badges()).toEqual(["Refunded", "Refunded"]);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: w.payment.id } })).status).toBe("PAID");
+    as(w.tenantUser.id, "TENANT");
+    expect(await show(TenantPayments())).not.toContain("Pay rent");
+    expect(await show(TenantHome())).toContain("all paid up");
+    sendEmail.mockClear();
+    await sendReminders(new Date(), { id: w.company.id });
+    expect(sendEmail).not.toHaveBeenCalled();
+    as(w.all.id);
+    expect(await show(ManagerDashboard())).toContain("Nothing overdue");
 
     // By hand, with the manager's name. Nothing of the other lease's.
     as(other.all.id);

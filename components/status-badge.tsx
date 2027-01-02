@@ -16,6 +16,7 @@ const known: Record<string, { label: string; tone: Tone }> = {
   OCCUPIED: { label: "Occupied", tone: "brand" },
   VACANT: { label: "Vacant", tone: "neutral" },
   PAID: { label: "Paid", tone: "success" },
+  REFUNDED: { label: "Refunded", tone: "neutral" },
   PROCESSING: { label: "Processing", tone: "brand" },
   FAILED: { label: "Failed", tone: "danger" },
   OVERDUE: { label: "Overdue", tone: "danger" },

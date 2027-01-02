@@ -7,7 +7,7 @@ export type WebhookDeps = {
   stripe: Pick<Stripe, "checkout" | "refunds" | "paymentIntents">;
   // For the lease's history. Both keep the same news once.
   recordPaid: (paymentId: string) => Promise<void>;
-  recordRefund: (paymentId: string, refund: Stripe.Refund) => Promise<void>;
+  recordRefund: (paymentId: string, sessionId: string, refund: Stripe.Refund) => Promise<void>;
 };
 
 export type PaidOutcome = "recorded" | "duplicate-event" | "refunded" | "unknown-charge" | "wrong-company";
@@ -88,7 +88,7 @@ export async function handleCheckoutPaid(
     { payment_intent: paymentIntent, reason: "duplicate" },
     { idempotencyKey: `duplicate-rent-${session.id}` }
   );
-  await recordRefund(payment.id, refund);
+  await recordRefund(payment.id, session.id, refund);
   console.warn(
     `[stripe] Refunded duplicate payment: session ${session.id}, charge ${payment.id}`
   );

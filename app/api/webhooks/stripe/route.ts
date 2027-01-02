@@ -83,7 +83,7 @@ export async function POST(req: Request) {
       // Only rent and other charges have a paymentId, not a subscription
       const { data } = await stripe.checkout.sessions.list({ payment_intent: intent, limit: 1 });
       const paymentId = data[0]?.metadata?.paymentId;
-      if (paymentId) await recordRefund(paymentId, refund, event.type === "refund.failed");
+      if (paymentId) await recordRefund(paymentId, data[0].id, refund, event.type === "refund.failed");
       break;
     }
   }

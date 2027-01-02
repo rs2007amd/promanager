@@ -8,7 +8,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
 import { refreshVerifying } from "@/lib/bank-verification";
 import { getChargeHistory, methodLabel, money, nameCharges } from "@/lib/charges";
-import { getPaymentHistory } from "@/lib/payment-history";
+import { getPaymentHistory, getRefundLabels } from "@/lib/payment-history";
 import { isReadOnly } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { getContact } from "@/lib/tenant-contact";
@@ -36,10 +36,11 @@ export default async function LeasePage({
   if (!lease) notFound();
 
   const tenant = await getContact(lease.tenantId);
-  const [names, readOnly, charges] = await Promise.all([
+  const [names, readOnly, charges, refunds] = await Promise.all([
     nameCharges(lease.payments),
     isReadOnly(mine.companyId),
     getChargeHistory(lease.id),
+    getRefundLabels(lease.payments),
   ]);
   const payments = await getPaymentHistory(lease.id, tenant.name, lease.payments, names);
   const history = [...charges, ...payments].sort((x, y) => y.at.getTime() - x.at.getTime());
@@ -118,7 +119,9 @@ export default async function LeasePage({
                       <td data-label="Amount" className="tabular-nums">{money(Number(p.amount))}</td>
                       <td data-label="Due" className="text-muted">{fmt(p.dueDate)}</td>
                       <td data-label="Status">
-                        {p.status === "PAID" ? (
+                        {refunds.has(p.id) ? (
+                          <StatusBadge {...refunds.get(p.id)!} />
+                        ) : p.status === "PAID" ? (
                           <StatusBadge status="PAID" label={`Paid${p.method ? ` (${methodLabel(p.method)})` : ""}`} />
                         ) : p.status === "PROCESSING" ? (
                           <StatusBadge status="PROCESSING" />
