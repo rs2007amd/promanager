@@ -82,6 +82,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
             </p>
           )}
           <LeaseForm
+            userId={mine.userId}
             action={createLease}
             tenants={choices}
             tenantId={added && (chosen as string)}
