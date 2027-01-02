@@ -9,6 +9,8 @@ import { WorkHistory } from "@/components/work-history";
 import { requireManagerFilters } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { trades } from "@/lib/trades";
+import { getCompanyPlace } from "@/lib/company-place";
+import { todayAt } from "@/lib/time-zone";
 import { formatVisit, insuranceWarning, jobStatus, toDateInput, visitOf } from "@/lib/visits";
 import { deleteContractor, updateContractor } from "../actions";
 import { ContractorForm } from "../contractor-form";
@@ -29,6 +31,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ id:
   if (!contractor) notFound();
   const { removedAt } = contractor;
   const expires = contractor.insuranceExpiresAt ? toDateInput(contractor.insuranceExpiresAt) : null;
+  const today = toDateInput(todayAt(await getCompanyPlace(mine.companyId)));
 
   return (
     <main className="page-narrow">
@@ -37,7 +40,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ id:
         description={removedAt ? `${trades[contractor.trade]} · Removed from your list` : trades[contractor.trade]}
         back={{ href: "/manager/contractors", label: "All contractors" }}
       />
-      {!removedAt && insuranceWarning(expires, toDateInput(new Date())) && (
+      {!removedAt && insuranceWarning(expires, today) && (
         <p className="alert border-warning/30 bg-warning-soft text-warning">
           <AlertIcon className="mt-0.5 size-4 shrink-0" />
           Insurance expired. Ask for proof of the new one before the next job.

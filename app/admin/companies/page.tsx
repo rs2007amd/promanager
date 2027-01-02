@@ -4,10 +4,13 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireAdmin } from "@/lib/authz";
 import { getCompanyEvents } from "@/lib/companies";
+import { getCompanyPlaces } from "@/lib/company-place";
 import { getDisabledCompanies } from "@/lib/company-status";
 import { isSubscribed, planNames } from "@/lib/plan-rules";
-import { formatDay, getAllPlans } from "@/lib/plans";
+import { getAllPlans } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
+import { timeZoneOf, todayAt } from "@/lib/time-zone";
+import { toDateInput } from "@/lib/visits";
 import { LocalTime } from "@/components/local-time";
 import { changeCompanyStatus, changeTrial, createCompany, updateCompany } from "./actions";
 import { AddCompanyForm, CompanyForm, CompanyStatusForm, TrialForm } from "./company-forms";
@@ -32,6 +35,7 @@ export default async function CompaniesPage() {
     getCompanyEvents({ action: "CREATED" }),
     getAllPlans(),
   ]);
+  const placeOf = await getCompanyPlaces(companies.map((c) => c.id));
   const addedBy = new Map(created.map((e) => [e.companyId, e]));
   const tenantsOf = new Map(tenants.map((t) => [t.companyId, t._count]));
 
@@ -84,9 +88,9 @@ export default async function CompaniesPage() {
                       <span className="font-medium">{planNames[plan.status]} plan</span>
                       <span className="text-muted">
                         {` · ${plural(units, "unit", "units")}`}
-                        {plan.status === "TRIAL" && plan.trialEndsAt && ` · trial ends ${formatDay(plan.trialEndsAt)}`}
+                        {plan.status === "TRIAL" && plan.trialEndsAt && <> · trial ends <LocalTime date={plan.trialEndsAt} dayOnly /></>}
                         {plan.subscriptionStatus === "past_due" && " · last payment failed"}
-                        {isSubscribed(plan.subscriptionStatus) && plan.cancelAt && ` · subscription ends ${formatDay(plan.cancelAt)}`}
+                        {isSubscribed(plan.subscriptionStatus) && plan.cancelAt && <> · subscription ends <LocalTime date={plan.cancelAt} dayOnly /></>}
                       </span>
                     </p>
                   )}
@@ -116,8 +120,9 @@ export default async function CompaniesPage() {
                   <TrialForm
                     action={changeTrial.bind(null, c.id)}
                     id={c.id}
-                    today={new Date().toISOString().slice(0, 10)}
-                    trialEndsAt={plan.trialEndsAt?.toISOString().slice(0, 10) ?? ""}
+                    today={toDateInput(todayAt(placeOf(c.id)))}
+                    trialEndsAt={plan.trialEndsAt ? toDateInput(todayAt(placeOf(c.id), plan.trialEndsAt)) : ""}
+                    timeZone={timeZoneOf(placeOf(c.id))}
                   />
                 )}
                 <CompanyStatusForm

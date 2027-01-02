@@ -1,5 +1,6 @@
 import { build } from "./invite-email";
 import { FREE_UNITS, TRIAL_DAYS, daysLeft } from "./plan-rules";
+import { dayAt, type Place } from "./time-zone";
 
 // Emails about signing up and the free trial
 
@@ -28,11 +29,11 @@ export function buildAlreadySignedUpEmail() {
   );
 }
 
-export function buildTrialReminder(input: { company: string; trialEndsAt: Date; units: number; now: Date }) {
-  const { company, trialEndsAt, units, now } = input;
+export function buildTrialReminder(input: { company: string; trialEndsAt: Date; units: number; now: Date; place: Place }) {
+  const { company, trialEndsAt, units, now, place } = input;
   const days = daysLeft(trialEndsAt, now);
   const left = `${days} ${days === 1 ? "day" : "days"}`;
-  const day = trialEndsAt.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "long" });
+  const day = dayAt(trialEndsAt, place);
   const next =
     units <= FREE_UNITS
       ? `With ${units} ${units === 1 ? "unit" : "units"}, ${company} then moves to the Free plan by itself. Nothing is locked, and you don't need to do anything. Subscribe if you want to have more than ${FREE_UNITS} units.`

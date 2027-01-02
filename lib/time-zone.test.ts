@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { reminderKindFor } from "./reminders";
-import { isOverdue, timeZoneOf, todayAt } from "./time-zone";
+import { dayAt, isOverdue, startOfDayAt, timeZoneOf, todayAt } from "./time-zone";
 
 const newYork = { state: "NY", zip: "10001" };
 const losAngeles = { state: "CA", zip: "90001" };
@@ -16,6 +16,21 @@ describe("timeZoneOf", () => {
     expect(timeZoneOf({ state: "TX", zip: "79901" })).toBe("America/Denver");
     expect(timeZoneOf({ state: "XX", zip: "00000" })).toBe("America/New_York");
   });
+});
+
+it("finds when a day begins at a place, also when the clock changes", () => {
+  const start = (day: string, place = newYork) => startOfDayAt(new Date(`${day}T00:00:00Z`), place).toISOString();
+  expect(start("2027-01-10")).toBe("2027-01-10T05:00:00.000Z");
+  expect(start("2027-01-10", losAngeles)).toBe("2027-01-10T08:00:00.000Z");
+  // Daylight saving time: March 14 to November 7, 2027
+  expect(["2027-03-14", "2027-03-15", "2027-11-07", "2027-11-08"].map((d) => start(d))).toEqual(["2027-03-14T05:00:00.000Z", "2027-03-15T04:00:00.000Z", "2027-11-07T04:00:00.000Z", "2027-11-08T05:00:00.000Z"]);
+  expect(start("2027-01-10", { state: "GU", zip: "96910" })).toBe("2027-01-09T14:00:00.000Z");
+});
+
+it("names the day of a moment at a place", () => {
+  const moment = new Date("2027-01-09T06:00:00Z");
+  expect(dayAt(moment, newYork)).toBe("January 9, 2027");
+  expect(dayAt(moment, losAngeles)).toBe("January 8, 2027");
 });
 
 describe("isOverdue", () => {

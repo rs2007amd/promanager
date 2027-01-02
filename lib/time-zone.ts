@@ -49,6 +49,19 @@ export function todayAt(place: Place, now = new Date()): Date {
   return new Date(Date.UTC(part("year"), part("month") - 1, part("day")));
 }
 
+// The moment a day, given as midnight UTC, begins at the property
+export function startOfDayAt(day: Date, place: Place): Date {
+  const timeZone = timeZoneOf(place);
+  const offset = (at: Date) => Date.parse(`${at.toLocaleString("sv-SE", { timeZone }).replace(" ", "T")}Z`) - at.getTime();
+  // Twice, because the clock may have changed in between
+  const guess = new Date(day.getTime() - offset(day));
+  return new Date(day.getTime() - offset(guess));
+}
+
+// "January 8, 2027", for emails about a moment. Pages use LocalTime, but an
+// email can't know where it is read.
+export const dayAt = (moment: Date, place: Place) => moment.toLocaleDateString("en-US", { timeZone: timeZoneOf(place), dateStyle: "long" });
+
 // From the day after the due date. On the due date itself a charge is just due.
 export function isOverdue(dueDate: Date, place: Place, now = new Date()): boolean {
   return dueDate < todayAt(place, now);

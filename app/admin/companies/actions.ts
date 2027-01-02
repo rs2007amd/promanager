@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/authz";
 import { addCompany, changeCompany, setCompanyDisabled, type CompanyResult } from "@/lib/companies";
+import { getCompanyPlace } from "@/lib/company-place";
+import { startOfDayAt, todayAt } from "@/lib/time-zone";
 import { setTrialEnd, type TrialResult } from "@/lib/plans";
 import type { FormState } from "@/lib/form-state";
 
@@ -61,11 +63,12 @@ export async function changeTrial(id: string, _prev: FormState, formData: FormDa
   const { user } = await requireAdmin();
   const day = z.iso.date().safeParse(formData.get("trialEndsAt"));
   if (!day.success) return { error: "Choose a date." };
-  const trialEndsAt = new Date(`${day.data}T00:00:00Z`);
-  const days = (trialEndsAt.getTime() - Date.now()) / 86_400_000;
-  if (days < -1 || days > 366) return { error: "Choose a date from today up to a year from now." };
+  const place = await getCompanyPlace(String(id));
+  const chosen = new Date(`${day.data}T00:00:00Z`);
+  const days = (chosen.getTime() - todayAt(place).getTime()) / 86_400_000;
+  if (days < 0 || days > 366) return { error: "Choose a date from today up to a year from now." };
 
-  const result = await setTrialEnd({ actorId: user.id, companyId: String(id), trialEndsAt });
+  const result = await setTrialEnd({ actorId: user.id, companyId: String(id), trialEndsAt: startOfDayAt(chosen, place) });
   if (result !== "ok") return { error: trialMessages[result] };
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Saved." };

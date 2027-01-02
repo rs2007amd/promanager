@@ -529,6 +529,28 @@ describe.skipIf(!process.env.CI)("contractors and visits (database)", () => {
     expect(renderToStaticMarkup(await ManagerMaintenance())).toContain("In-house");
   });
 
+  it("goes by the day at the property in the evening, when it is already tomorrow in UTC", async () => {
+    const { request } = await schedule(a, {});
+    await prisma.contractor.update({ where: { id: a.contractor.id }, data: { insuranceExpiresAt: new Date("2027-01-08T00:00:00Z") } });
+    const pages = async () => [
+      await requestPage(request.id),
+      renderToStaticMarkup(await ContractorPage({ params: Promise.resolve({ id: a.contractor.id }) })),
+      renderToStaticMarkup(await ContractorsPage({ searchParams: Promise.resolve({}) })),
+    ];
+    try {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-09T03:00:00Z") }); // 9 PM on Jan 8 in Alabama
+      for (const html of await pages()) expect(html).not.toMatch(/expired/i);
+      vi.setSystemTime(new Date("2027-01-09T06:00:00Z"));
+      for (const html of await pages()) expect(html).toMatch(/expired/i);
+    } finally {
+      vi.useRealTimers();
+      await prisma.contractor.update({ where: { id: a.contractor.id }, data: { insuranceExpiresAt: null } });
+    }
+    const { createdAt, job } = await stateOf(request.id);
+    const html = await requestPage(request.id);
+    for (const moment of [createdAt, job!.linkExpiresAt!]) expect(html).toContain(`<time dateTime="${moment.toISOString()}">`);
+  });
+
   it("keeps the directory: adds, changes, warns about insurance, and removes only who is free", async () => {
     as(b.manager.id);
     expect(await createContractor(null, {}, form({ ...details, name: "", email: "bad", insuranceExpiresAt: "soon" }))).toMatchObject({ fieldErrors: { name: expect.anything(), email: expect.anything(), insuranceExpiresAt: expect.anything() } });

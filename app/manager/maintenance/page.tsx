@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ImageIcon, WrenchIcon } from "@/components/icons";
+import { LocalTime } from "@/components/local-time";
 import { PageHeader } from "@/components/page-header";
 import { Badge, StatusBadge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
@@ -61,7 +62,7 @@ export default async function ManagerMaintenance() {
                     </Link>
                     <div className="mt-1 line-clamp-2 text-muted">{r.description}</div>
                     <div className="mt-1 text-xs text-muted">
-                      {r.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })}
+                      <LocalTime date={r.createdAt} dayOnly />
                     </div>
                   </td>
                   <td data-label="Tenant">{r.tenant.user.name}</td>
