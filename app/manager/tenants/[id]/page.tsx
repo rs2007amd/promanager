@@ -189,11 +189,15 @@ export default async function TenantPage({
 
             <section className="card-danger space-y-3">
               <h2 className="section-title text-danger">Danger zone</h2>
-              <p className="text-sm text-muted">Deletes the tenant and their login. This cannot be undone.</p>
+              <p className="text-sm text-muted">
+                {hasLogin
+                  ? "Deletes the tenant and their login. This cannot be undone."
+                  : `Removes this tenant from your company${invitation ? " and ends the invitation" : ""}. They have no login with you, so no PropManager account is deleted. This cannot be undone.`}
+              </p>
               <DeleteButton
-                action={deleteTenant.bind(null, tenant.id)}
+                action={deleteTenant.bind(null, tenant.id, hasLogin)}
                 label="Delete tenant"
-                confirmMessage="Delete this tenant and their login? This cannot be undone."
+                confirmMessage={hasLogin ? "Delete this tenant and their login? This cannot be undone." : "Remove this tenant from your company? No PropManager account is deleted. This cannot be undone."}
               />
             </section>
           </aside>

@@ -203,7 +203,7 @@ describe.skipIf(!process.env.CI)("limited managers (database)", () => {
     expect(await markPaymentPaid(lease.payments[0].id, {}, form({ method: "cash" }))).toMatchObject(notFound);
     expect(await updateTenant(tenant.id, {}, form({ name: "Bad", email: `x@${tag}.test`, phone: "" }))).toMatchObject(notFound);
     expect(await resetTenantPassword(tenant.id, {})).toMatchObject(notFound);
-    expect(await deleteTenant(tenant.id, {})).toMatchObject(notFound);
+    expect(await deleteTenant(tenant.id, true, {})).toMatchObject(notFound);
     expect(await completeRequest(request.id, {}, form({}))).toMatchObject(notFound);
     await expect(createRentCheckout(lease.payments[0].id)).rejects.toThrow("Forbidden");
     expect(await snapshot()).toEqual(before);

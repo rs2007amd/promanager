@@ -239,7 +239,7 @@ describe.skipIf(!process.env.CI)("two companies (database)", () => {
         for (const id of [them.tenant.id, theirTenant]) {
           expect(await updateTenant(id, {}, form({ name: "Bad", email: `bad@${tag}.test`, phone: "" }))).toMatchObject(notFound);
           expect(await resetTenantPassword(id, {})).toMatchObject(notFound);
-          expect(await deleteTenant(id, {})).toMatchObject(notFound);
+          expect(await deleteTenant(id, true, {})).toMatchObject(notFound);
         }
         expect(await completeRequest(them.request.id, {}, form({ cost: "1" }))).toMatchObject(notFound);
         await expect(createRentCheckout(them.payment.id)).rejects.toThrow("Forbidden");

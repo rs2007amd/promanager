@@ -189,8 +189,10 @@ export async function resetTenantPassword(
   };
 }
 
+// `hadLogin` is what the page said, so nobody deletes a login they weren't told about
 export async function deleteTenant(
   tenantId: string,
+  hadLogin: boolean,
   _prev: FormState
 ): Promise<FormState> {
   const mine = await requireManagerFilters();
@@ -207,8 +209,13 @@ export async function deleteTenant(
     };
   }
 
-  // Deleting the user also removes the tenant record
-  await prisma.user.delete({ where: { id: tenant.userId } });
+  // Deleting the user also removes the tenant record and its invitation. Only
+  // ever this tenant's own user: someone else's account with the invited address
+  // isn't connected to it. A user without an address has no login.
+  const { count } = await prisma.user.deleteMany({
+    where: { id: tenant.userId, role: "TENANT", companyId: mine.companyId, ...(!hadLogin && { email: null }) },
+  });
+  if (count === 0) return { error: "This tenant has changed. Reload the page and try again." };
   refresh();
   redirect("/manager/tenants");
 }
