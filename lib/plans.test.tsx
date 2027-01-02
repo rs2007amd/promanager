@@ -288,7 +288,7 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
       newTenant: ["Send invitation"],
       tenant: ["Save changes", "Send invitation", "Reset password", "Delete tenant"],
       leases: ["New lease"],
-      newLease: ["Create lease"],
+      newLease: ["Clear form", "Create lease"],
       team,
       byAdmin: team,
     };
