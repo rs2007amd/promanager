@@ -11,6 +11,10 @@ export type TenantStatus = "JOINED" | "INVITED" | "INVITE_EXPIRED" | "INVITE_CAN
 export type TenantContact = {
   name: string; // the address if there is no name yet
   email: string | null; // null: nowhere to email them
+  // For lists and titles, next to the status. Below the name: their address, also
+  // that of a cancelled invitation, or "No email". Null if it is the name already.
+  subtitle: string | null;
+  greyName: boolean; // the name is only the address of a cancelled invitation
   status: TenantStatus;
   hasLogin: boolean; // false until they accept; then they can't open links to their pages
   canBeInvited: boolean; // never signed in, as far as we know
@@ -34,9 +38,13 @@ export function toContact({ user }: Pick<Row, "user">, row: InvitationRow | null
   const counts = !!row && stillCounts(user, row);
   const invitation = counts && !row.cancelledAt ? { email: row.email, expiresAt: row.expiresAt, invitedBy: row.invitedBy } : null;
   const hasLogin = user.email !== null;
+  const name = user.name || row?.email || "Tenant";
+  const address = user.email ?? row?.email ?? null;
   return {
-    name: user.name || row?.email || "Tenant",
+    name,
     email: user.email ?? invitation?.email ?? null,
+    subtitle: address === name ? null : (address ?? "No email"),
+    greyName: !hasLogin && !invitation && address === name,
     status: invitation ? (invitation.expiresAt > now ? "INVITED" : "INVITE_EXPIRED") : hasLogin ? "JOINED" : row ? "INVITE_CANCELLED" : "NO_LOGIN",
     hasLogin,
     canBeInvited: !user.accountState?.lastActiveAt && !user.accountState?.disabledAt,

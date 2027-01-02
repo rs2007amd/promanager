@@ -48,8 +48,8 @@ export default async function TenantPage({
   return (
     <main className="page">
       <PageHeader
-        title={contact.name}
-        description={contact.email === contact.name ? undefined : (contact.email ?? "No email")}
+        title={contact.greyName ? <span className="text-muted">{contact.name}</span> : contact.name}
+        description={contact.subtitle}
         badge={status !== "JOINED" && <StatusBadge status={status} />}
         back={{ href: "/manager/tenants", label: "All tenants" }}
       />

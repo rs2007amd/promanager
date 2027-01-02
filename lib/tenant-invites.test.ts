@@ -239,6 +239,42 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     expect(await history(userId)).toEqual(["INVITED", "INVITE_CANCELLED", "INVITED", "JOINED"]);
   });
 
+  it("shows a cancelled invitation's address once, in grey, and never as 'No email'", async () => {
+    const plain = await invited();
+    const named = await invited({ name: `Ann ${tag}` });
+    const lease = await giveLease(plain.id);
+    const count = (html: string, text: string) => html.split(`>${text}<`).length - 1;
+    const grey = (html: string, email: string) => new RegExp(`class="[^"]*text-muted[^"]*"[^>]*>${email}<`).test(html);
+    const pages = async ({ id, userId, email }: typeof plain) => {
+      as(a.manager);
+      const manager = [await show(TenantsPage()), await show(TenantPage(params(id)))];
+      if (id === plain.id) manager.push(await show(LeasePage(params(lease.id))));
+      as(admin, "ADMIN");
+      return [...manager, await show(AccountsPage(search({ q: email }))), await show(AccountPage(params(userId)))];
+    };
+    for (const html of await pages(plain)) {
+      expect(grey(html, plain.email)).toBe(false);
+      expect(html).toContain(">Invited<");
+    }
+    expect((await pages(plain))[4]).not.toContain("No email");
+
+    as(a.manager);
+    for (const { id } of [plain, named]) expect(await cancelTenantInvite(id, {})).toEqual({ ok: true });
+    expect(await getContact(plain.id)).toMatchObject({ name: plain.email, email: null, subtitle: null, greyName: true });
+    expect(await getContact(named.id)).toMatchObject({ email: null, subtitle: named.email, greyName: false });
+    for (const who of [plain, named]) {
+      const all = await pages(who);
+      for (const [i, html] of all.entries()) {
+        // The admin's page has it in the history too, below the title
+        const top = i === all.length - 1 ? html.split("<section")[0] : html;
+        expect([i, count(top, who.email), grey(top, who.email)]).toEqual([i, 1, true]);
+        expect(html).toContain("Invitation cancelled");
+        // The list can have others, who were added without an address
+        if (i > 0) expect(html).not.toContain("No email");
+      }
+    }
+  });
+
   it("changes the address, and the link to the first one stops working", async () => {
     const { id, token } = await invited();
     const right = newEmail();

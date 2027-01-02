@@ -72,8 +72,8 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   return (
     <main className="page">
       <PageHeader
-        title={contact?.name ?? user.name}
-        description={user.email ?? (contact?.email === contact?.name ? undefined : contact?.email) ?? "No email"}
+        title={contact?.greyName ? <span className="text-muted">{contact.name}</span> : (contact?.name ?? user.name)}
+        description={user.email ?? contact?.subtitle}
         back={{ href: "/admin", label: "All accounts" }}
         badge={<StatusBadge status={removed ? "REMOVED" : disabledAt ? "DISABLED" : (contact?.status ?? "ACTIVE")} />}
       />

@@ -122,8 +122,8 @@ export default async function AccountsPage({
                 <tr key={u.id}>
                   <td>
                     <Link href={`/admin/accounts/${u.id}`} className="group block min-w-0">
-                      <span className="block font-medium group-hover:text-brand">{contactOf(u)?.name ?? u.name}</span>
-                      <span className="block truncate text-xs text-muted">{u.email ?? contactOf(u)?.email ?? "No email"}</span>
+                      <span className={`block font-medium group-hover:text-brand ${contactOf(u)?.greyName ? "text-muted" : ""}`}>{contactOf(u)?.name ?? u.name}</span>
+                      <span className="block truncate text-xs text-muted">{u.email ?? contactOf(u)?.subtitle}</span>
                     </Link>
                   </td>
                   <td data-label="Role">
