@@ -40,6 +40,8 @@ export async function withPlan<T>(companyId: string, change: (tx: Tx, plan: Comp
 
 export const countUnits = (tx: Tx, companyId: string) => tx.unit.count({ where: { property: { companyId }, archived: null } });
 
+// A moment in the detail is written as toISOString(), which HistoryList shows in
+// the time zone of whoever is looking
 export async function recordPlan(tx: Tx, companyId: string, action: CompanyAction, actorEmail: string, detail?: string) {
   const { name } = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { name: true } });
   await tx.companyEvent.create({ data: { action, companyId, companyName: name, actorEmail, detail } });
@@ -48,10 +50,8 @@ export async function recordPlan(tx: Tx, companyId: string, action: CompanyActio
 export async function startTrial(tx: Tx, companyId: string, actorEmail: string, now = new Date()) {
   const trialEndsAt = trialEnd(now);
   await tx.companyPlan.create({ data: { companyId, status: "TRIAL", trialEndsAt } });
-  await recordPlan(tx, companyId, "TRIAL_STARTED", actorEmail, `Until ${formatDay(trialEndsAt)}`);
+  await recordPlan(tx, companyId, "TRIAL_STARTED", actorEmail, `Until ${trialEndsAt.toISOString()}`);
 }
-
-export const formatDay = (date: Date) => date.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
 type Changes = Omit<Prisma.CompanyPlanUncheckedUpdateInput, "companyId" | "status" | "trialEndsAt" | "trialClosed"> & {
   subscriptionStatus?: string | null;
@@ -181,7 +181,7 @@ export async function setTrialEnd(input: { actorId: string; companyId: string; t
       where: { companyId },
       data: { trialEndsAt, trialClosed: false, firstReminderAt: null, secondReminderAt: null },
     });
-    await recordPlan(tx, companyId, "TRIAL_CHANGED", actor.email!, `Ends ${formatDay(trialEndsAt)}`);
+    await recordPlan(tx, companyId, "TRIAL_CHANGED", actor.email!, `Ends ${trialEndsAt.toISOString()}`);
     await settle(tx, changed, { by: actor.email! });
     return "ok";
   });

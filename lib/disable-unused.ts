@@ -1,8 +1,10 @@
+import { getCompanyPlace } from "./company-place";
 import { sendEmail } from "./email";
 import { Prisma } from "./generated/prisma/client";
 import { disableDate, INACTIVE_DAYS, inactivityStep, type Usage } from "./inactivity";
 import { buildInactivityEmail } from "./inactivity-email";
 import { prisma } from "./prisma";
+import { dayAt } from "./time-zone";
 
 // Shown in the history in place of an admin's email
 export const AUTOMATIC_ACTOR = "Automatic check";
@@ -67,7 +69,7 @@ export async function disableUnused(now = new Date(), only: Prisma.UserWhereInpu
 
   const users = await prisma.user.findMany({
     where: { AND: [canBeUnused, only] },
-    select: { id: true, name: true, email: true, ...usageSelect },
+    select: { id: true, name: true, email: true, companyId: true, ...usageSelect },
   });
   const loginUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/login`;
 
@@ -79,7 +81,7 @@ export async function disableUnused(now = new Date(), only: Prisma.UserWhereInpu
         if (await disableIfStillUnused(user.id, now)) result.disabled++;
       } else if (step === "warn" && result.warned < MAX_WARNINGS) {
         const disableAt = disableDate({ ...usage, warnedAt: now }) ?? now;
-        const label = disableAt.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "long" });
+        const label = dayAt(disableAt, await getCompanyPlace(user.companyId));
         const email = buildInactivityEmail({ name: user.name, disableDateLabel: label, loginUrl });
         const { sent } = await sendEmail({ to: user.email!, ...email });
         if (!sent) {

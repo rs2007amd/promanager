@@ -122,7 +122,6 @@ describe.skipIf(!process.env.CI)("a company's team (database)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     sendEmail.mockReset().mockResolvedValue({ sent: true });
     signIn.mockReset().mockResolvedValue(undefined);
-    await prisma.rateLimit.deleteMany({ where: { key: { startsWith: "invite" } } });
   });
   afterAll(async () => {
     await prisma.property.deleteMany({ where: { company: { name: { endsWith: tag } } } });

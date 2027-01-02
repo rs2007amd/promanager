@@ -1,8 +1,7 @@
 import { getMethods, listPasskeys } from "@/lib/passkeys";
 import { prisma } from "@/lib/prisma";
+import { LocalTime } from "./local-time";
 import { AddAppForm, AddDeviceForm, RecoveryCodesForm, RemoveAppForm, RemoveDeviceForm, RemoveEverythingForm } from "./two-step-forms";
-
-const formatDate = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
 function Section({ title, text, children }: { title: string; text: string; children: React.ReactNode }) {
   return (
@@ -40,8 +39,8 @@ export async function TwoStepSettings({ userId, required }: { userId: string; re
               <div>
                 <p className="font-medium">{p.name}</p>
                 <p className="text-xs text-muted">
-                  Added {formatDate(p.createdAt)}
-                  {p.lastUsedAt && `, last used ${formatDate(p.lastUsedAt)}`}
+                  Added <LocalTime date={p.createdAt} dayOnly />
+                  {p.lastUsedAt && <>, last used <LocalTime date={p.lastUsedAt} dayOnly /></>}
                 </p>
               </div>
               {(methods.app || passkeys.length > 1) && <RemoveDeviceForm id={p.id} device={p.name} methods={methods} />}

@@ -50,7 +50,7 @@ export function CompanyStatusForm({ action, id, name, disabled }: { action: Acti
   );
 }
 
-export function TrialForm({ action, id, today, trialEndsAt }: { action: Action; id: string; today: string; trialEndsAt: string }) {
+export function TrialForm({ action, id, today, trialEndsAt, timeZone }: { action: Action; id: string; today: string; trialEndsAt: string; timeZone: string }) {
   const [state, formAction, pending] = useActionState(action, {});
 
   return (
@@ -62,7 +62,7 @@ export function TrialForm({ action, id, today, trialEndsAt }: { action: Action; 
             Trial ends
           </label>
           <input id={`trial-${id}`} name="trialEndsAt" type="date" min={today} defaultValue={trialEndsAt} required className="input" />
-          <p className="text-xs text-muted">At the start of that day (UTC). Today ends it now. Reminder emails are sent again for the new date.</p>
+          <p className="text-xs text-muted">At the start of that day in the company&apos;s time zone ({timeZone}). Today ends it now. Reminder emails are sent again for the new date.</p>
         </div>
         <FormMessage error={state.error} success={state.message} />
         <SubmitButton pending={pending} label="Save trial" className="btn btn-secondary btn-sm" />

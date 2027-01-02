@@ -67,6 +67,11 @@ const describe = (e: AccountEvent | CompanyEvent) =>
         detail: e.reason,
       };
 
+// Shows "Ends 2027-01-09T02:43:00.000Z" as that day where the viewer is. Events
+// from before January 2, 2027 have the day in UTC as text, and stay as they are.
+const withMoments = (detail: string) =>
+  detail.split(/(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)/).map((part, i) => (i % 2 ? <LocalTime key={i} date={new Date(part)} dayOnly /> : part));
+
 export function HistoryList({ events }: { events: (AccountEvent | CompanyEvent)[] }) {
   if (events.length === 0) return <div className="empty py-10">Nothing yet.</div>;
 
@@ -78,7 +83,7 @@ export function HistoryList({ events }: { events: (AccountEvent | CompanyEvent)[
             <span className="font-medium">{e.actorEmail}</span> {e.verb}{" "}
             <span className="font-medium">{e.subject}</span>
           </p>
-          {e.detail && <p className="break-words text-muted">{e.label}: {e.detail}</p>}
+          {e.detail && <p className="break-words text-muted">{e.label}: {withMoments(e.detail)}</p>}
           <p className="text-xs text-muted"><LocalTime date={e.createdAt} /></p>
         </li>
       ))}

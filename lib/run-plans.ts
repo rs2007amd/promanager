@@ -1,4 +1,5 @@
 import { syncBilling } from "./billing";
+import { getCompanyPlace } from "./company-place";
 import { sendEmail } from "./email";
 import type { Prisma } from "./generated/prisma/client";
 import { buildTrialReminder } from "./plan-email";
@@ -48,7 +49,7 @@ async function remind(company: { id: string; name: string; owner: { email: strin
   if (count === 0) return 0;
 
   const to = company.owner ? [company.owner.email!] : await managersOf(companyId);
-  const message = buildTrialReminder({ company: name, trialEndsAt: plan.trialEndsAt!, units: await countUnits(prisma, companyId), now });
+  const message = buildTrialReminder({ company: name, trialEndsAt: plan.trialEndsAt!, units: await countUnits(prisma, companyId), now, place: await getCompanyPlace(companyId) });
   let sent = 0;
   try {
     for (const email of to) if ((await sendEmail({ to: email, ...message })).sent) sent++;

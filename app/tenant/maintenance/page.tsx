@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { ImageIcon } from "@/components/icons";
+import { LocalTime } from "@/components/local-time";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { getTenantCompany } from "@/lib/company-status";
@@ -47,7 +48,7 @@ export default async function TenantMaintenance() {
                   <div>
                     <p className="font-medium">{r.title}</p>
                     <p className="text-xs text-muted">
-                      {r.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })}
+                      <LocalTime date={r.createdAt} dayOnly />
                     </p>
                   </div>
                   <StatusBadge status={status} />

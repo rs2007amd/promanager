@@ -42,7 +42,7 @@ it("reminds on day 23 and day 28 of 30, and never twice", () => {
 });
 
 it("says in the reminder what will happen, by the number of units", () => {
-  const mail = (units: number) => buildTrialReminder({ company: "A <b>& Co", trialEndsAt: inDays(7), units, now });
+  const mail = (units: number) => buildTrialReminder({ company: "A <b>& Co", trialEndsAt: inDays(7), units, now, place: { state: "NY", zip: "10001" } });
   expect(mail(3).subject).toContain("7 days");
   expect(mail(3).text).toContain("moves to the Free plan");
   expect(mail(4).text).toContain("read-only");

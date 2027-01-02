@@ -2,7 +2,7 @@ import type Stripe from "stripe";
 import { getBilling, getUnitPrice, type Billing } from "./billing-stripe";
 import type { CompanyPlan } from "./generated/prisma/client";
 import { isSubscribed, type UnitPrice } from "./plan-rules";
-import { BY_STRIPE, countUnits, formatDay, getPlan, recordPlan, settle, withPlan, type Tx } from "./plans";
+import { BY_STRIPE, countUnits, getPlan, recordPlan, settle, withPlan, type Tx } from "./plans";
 import { prisma } from "./prisma";
 import { closeCheckoutSession } from "./stripe";
 
@@ -54,7 +54,7 @@ async function readSubscription(tx: Tx, before: CompanyPlan, billing: Billing, c
       plan.companyId,
       changes.cancelAt ? "CANCEL_PLANNED" : "CANCEL_UNDONE",
       BY_STRIPE,
-      changes.cancelAt ? `Ends ${formatDay(changes.cancelAt)}` : undefined
+      changes.cancelAt ? `Ends ${changes.cancelAt.toISOString()}` : undefined
     );
   }
   return { plan, current };

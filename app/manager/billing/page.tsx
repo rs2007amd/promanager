@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { HistoryList } from "@/app/admin/history-list";
 import { ActionButton } from "@/components/action-button";
+import { LocalTime } from "@/components/local-time";
 import { PageHeader } from "@/components/page-header";
 import { requireCompany } from "@/lib/authz";
 import { getBillingInfo, trySyncBilling, type BillingInfo } from "@/lib/billing";
 import { getCompanyEvents } from "@/lib/companies";
 import type { CompanyPlan } from "@/lib/generated/prisma/client";
 import { FREE_UNITS, daysLeft, formatMoney, isSubscribed, monthlyCents, planNames } from "@/lib/plan-rules";
-import { countUnits, currentPlan, formatDay, getArchivedUnits } from "@/lib/plans";
+import { countUnits, currentPlan, getArchivedUnits } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { manageBilling, subscribe } from "./actions";
 
@@ -44,7 +45,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <Fact label="Current plan" value={planNames[plan.status]} note={planNote(plan)} />
         <Fact label="Units" value={String(units)} note={archived.size > 0 ? `${archived.size} archived, not counted` : undefined} />
         {plan.status === "TRIAL" && plan.trialEndsAt && (
-          <Fact label="Trial days left" value={String(daysLeft(plan.trialEndsAt))} note={`Ends ${formatDay(plan.trialEndsAt)}`} />
+          <Fact label="Trial days left" value={String(daysLeft(plan.trialEndsAt))} note={<>Ends <LocalTime date={plan.trialEndsAt} dayOnly /></>} />
         )}
         {plan.status !== "INTERNAL" && <NextCharge plan={plan} info={info} />}
       </section>
@@ -88,16 +89,16 @@ function planNote(plan: CompanyPlan): string | undefined {
 
 function NextCharge({ plan, info }: { plan: CompanyPlan; info: BillingInfo }) {
   if (!isSubscribed(plan.subscriptionStatus)) return <Fact label="Next charge" value="None" />;
-  if (plan.cancelAt) return <Fact label="Next charge" value="None" note={`Your subscription ends ${formatDay(plan.cancelAt)}`} />;
+  if (plan.cancelAt) return <Fact label="Next charge" value="None" note={<>Your subscription ends <LocalTime date={plan.cancelAt} dayOnly /></>} />;
   if (!info.next) return <Fact label="Next charge" value="Unknown" note="Stripe couldn't be reached" />;
-  return <Fact label="Next charge" value={formatMoney(info.next.cents, info.next.currency)} note={info.next.date ? formatDay(info.next.date) : undefined} />;
+  return <Fact label="Next charge" value={formatMoney(info.next.cents, info.next.currency)} note={info.next.date && <LocalTime date={info.next.date} dayOnly />} />;
 }
 
-function explain(plan: CompanyPlan, units: number, info: BillingInfo): string {
+function explain(plan: CompanyPlan, units: number, info: BillingInfo): React.ReactNode {
   if (isSubscribed(plan.subscriptionStatus)) {
     if (plan.cancelAt) {
       const after = units <= FREE_UNITS ? "Then you move to the Free plan." : `Then your company becomes read-only, unless you go down to ${FREE_UNITS} units.`;
-      return `Your subscription is cancelled and ends on ${formatDay(plan.cancelAt)}. ${after} You can undo this under Manage billing.`;
+      return <>Your subscription is cancelled and ends on <LocalTime date={plan.cancelAt} dayOnly />. {after} You can undo this under Manage billing.</>;
     }
     return "The price follows your number of units by itself. Units you add or remove during a month are charged or credited for the rest of it on your next invoice.";
   }
@@ -109,7 +110,7 @@ function explain(plan: CompanyPlan, units: number, info: BillingInfo): string {
   return `The Free plan has every feature, for up to ${FREE_UNITS} units. Subscribe to add more.`;
 }
 
-function Fact({ label, value, note }: { label: string; value: string; note?: string }) {
+function Fact({ label, value, note }: { label: string; value: string; note?: React.ReactNode }) {
   return (
     <div className="card space-y-2">
       <div className="text-sm font-medium text-muted">{label}</div>

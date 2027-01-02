@@ -150,7 +150,6 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     sendEmail.mockReset().mockResolvedValue({ sent: true });
     signIn.mockReset().mockResolvedValue(undefined);
-    await prisma.rateLimit.deleteMany({ where: { key: { startsWith: "invite" } } });
     as(a.manager);
   });
   afterAll(async () => {
@@ -170,6 +169,9 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({ name: "", email: null, passwordHash: "", role: "TENANT", companyId: a.company.id });
     expect((await tenantAt(email)).invitation!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 6.9 * DAY);
     expect(mailsTo(email)[0].text).toContain(a.company.name);
+    // The browser shows it as a day in the viewer's time zone
+    const { expiresAt } = (await tenantAt(email)).invitation!;
+    expect(await show(TenantPage(params(id)))).toMatch(new RegExp(`works until <time dateTime="${expiresAt.toISOString()}">`, "i"));
     for (const html of [await show(TenantsPage()), await show(TenantPage(params(id)))]) {
       expect(html).toContain(email);
       expect(html).toContain(">Invited<");
@@ -217,6 +219,7 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
       expect(html).toContain("Invitation expired");
       expect(html).toContain("Resend");
     }
+    expect(await show(TenantPage(params(id)))).toContain("with another company, they can");
     expect(await sendTenantInvitation(id, {})).toMatchObject({ ok: true });
     expect(await show(TenantPage(params(id)))).not.toContain("Invitation expired");
     expect(await accept(token)).toEqual({ ok: false, reason: "expired" });
@@ -258,6 +261,7 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
       const unknown = await invited();
       const page = async (tenantId: string, at: string) => (await show(TenantPage(params(tenantId)))).replaceAll(at, "X").replaceAll(tenantId, "ID").replace(/<time.*?<\/time>/g, "");
       expect(await page(id, email)).toBe(await page(unknown.id, unknown.email));
+      expect(await page(id, email)).toContain("with another company, they can");
       expect(await history(userId)).toEqual(["INVITED"]);
     }
     expect(await prisma.user.findUniqueOrThrow({ where: { id: theirs.id } })).toMatchObject({ email: theirs.email, companyId: b.company.id, passwordHash: "x" });

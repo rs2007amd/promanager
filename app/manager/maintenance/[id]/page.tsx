@@ -14,6 +14,7 @@ import { listContractors } from "@/lib/contractors";
 import { addressOf, getRemovedPhotos } from "@/lib/jobs";
 import { prisma } from "@/lib/prisma";
 import { guessTrade, trades } from "@/lib/trades";
+import { todayAt } from "@/lib/time-zone";
 import { formatVisit, insuranceWarning, jobStatus, toDateInput, toTimeInput, visitOf } from "@/lib/visits";
 import { assignRequest, completeRequest, deleteJobPhoto, reopenRequest, sendLinkAgain } from "../actions";
 import { AssignForm } from "./assign-form";
@@ -49,7 +50,7 @@ export default async function RequestPage({ params, searchParams }: Props) {
   const status = jobStatus(request.status, job);
   const completed = status === "COMPLETED";
   const visit = visitOf(job);
-  const today = toDateInput(new Date());
+  const today = toDateInput(todayAt(unit.property));
   const guess = guessTrade(request.title, request.description);
   const notes = request.workEvents.filter((e) => e.action === "NOTE_ADDED").reverse();
   const insurance = contractor?.insuranceExpiresAt ? toDateInput(contractor.insuranceExpiresAt) : null;
@@ -72,7 +73,7 @@ export default async function RequestPage({ params, searchParams }: Props) {
     <main className="page">
       <PageHeader
         title={request.title}
-        description={`${unit.property.name}, Unit ${unit.unitNumber} · Sent ${request.createdAt.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" })}`}
+        description={<>{unit.property.name}, Unit {unit.unitNumber} · Sent <LocalTime date={request.createdAt} dayOnly /></>}
         back={{ href: "/manager/maintenance", label: "All requests" }}
         badge={
           <>
@@ -190,7 +191,7 @@ export default async function RequestPage({ params, searchParams }: Props) {
             {!completed && contractor?.email && (
               <div className="space-y-2 border-t border-line pt-4">
                 <p className="text-xs text-muted">
-                  {linkWorks ? `Their link works until ${job!.linkExpiresAt!.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" })}. Sending it again ends the earlier one.` : "They have no working link right now."}
+                  {linkWorks ? <>Their link works until <LocalTime date={job!.linkExpiresAt!} dayOnly />. Sending it again ends the earlier one.</> : "They have no working link right now."}
                 </p>
                 <ActionButton action={sendLinkAgain.bind(null, id)} label="Send link again" />
               </div>

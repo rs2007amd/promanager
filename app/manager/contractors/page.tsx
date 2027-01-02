@@ -7,6 +7,8 @@ import { Badge } from "@/components/status-badge";
 import { requireManagerFilters } from "@/lib/authz";
 import { listContractors } from "@/lib/contractors";
 import { trades } from "@/lib/trades";
+import { getCompanyPlace } from "@/lib/company-place";
+import { todayAt } from "@/lib/time-zone";
 import { insuranceWarning, toDateInput } from "@/lib/visits";
 
 export const metadata: Metadata = { title: "Contractors" };
@@ -16,7 +18,7 @@ export default async function ContractorsPage({ searchParams }: { searchParams: 
   const { q } = await searchParams;
   const search = typeof q === "string" ? q.slice(0, 100) : "";
   const contractors = await listContractors(mine.companyId, search);
-  const today = toDateInput(new Date());
+  const today = toDateInput(todayAt(await getCompanyPlace(mine.companyId)));
 
   return (
     <main className="page">

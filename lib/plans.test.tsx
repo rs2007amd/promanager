@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type Stripe from "stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { changeTrial } from "@/app/admin/companies/actions";
+import CompaniesPage from "@/app/admin/companies/page";
 import CompanyTeamPage from "@/app/admin/companies/[id]/page";
 import HistoryPage from "@/app/admin/history/page";
 import { manageBilling, subscribe } from "@/app/manager/billing/actions";
@@ -29,6 +30,8 @@ import { fakeStripe } from "./fake-stripe";
 import { currentPlan, isReadOnly } from "./plans";
 import { prisma } from "./prisma";
 import { runPlans } from "./run-plans";
+import { todayAt } from "./time-zone";
+import { toDateInput } from "./visits";
 
 const { signedIn, sendEmail, billing, later } = vi.hoisted(() => ({
   signedIn: { id: "", role: "MANAGER", name: "Pat" },
@@ -560,7 +563,8 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
   it("lets admins move the end of a trial, and shows it all in the history", async () => {
     const w = await build(4);
     const change = (trialEndsAt: string) => changeTrial(w.id, {}, form({ trialEndsAt }));
-    const day = (days: number) => inDays(days).toISOString().slice(0, 10);
+    // Days at the company, in Alabama
+    const day = (days: number) => toDateInput(todayAt(w.property, inDays(days)));
     await expect(change(day(0))).rejects.toThrow("Forbidden");
     as(admin.id, "ADMIN");
     for (const bad of ["", "soon", day(-5), day(500)]) expect(await change(bad)).toHaveProperty("error");
@@ -568,8 +572,13 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
     expect(await status(w)).toBe("READ_ONLY");
     expect(await change(day(10))).toMatchObject({ ok: true });
     expect(await status(w)).toBe("TRIAL");
+    const ends = (await planOf(w)).trialEndsAt!;
+    expect(ends.toLocaleTimeString("en-US", { timeZone: "America/Chicago" })).toBe("12:00:00 AM");
+    expect(await show(CompaniesPage())).toContain(`value="${day(10)}"`);
     await endTrial(w);
     const html = await show(HistoryPage());
+    // In the browser it becomes the day where the viewer is
+    expect(html).toContain(`Trial: Ends <time dateTime="${ends.toISOString()}">`);
     for (const text of ["started the free trial of", "changed the end of the free trial of", "ended the free trial of", "made read-only:", w.name]) expect(html).toContain(text);
     await subscribed(w);
     as(admin.id, "ADMIN");
