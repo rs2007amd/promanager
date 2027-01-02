@@ -137,7 +137,7 @@ export default async function TenantPage({
                   {invitation ? (
                     <>
                       Sent to <span className="font-medium break-all text-foreground">{invitation.email}</span>. The link{" "}
-                      {status === "INVITED" ? "works until" : "stopped working on"} {fmt(invitation.expiresAt)}.
+                      {status === "INVITED" ? "works until" : "stopped working on"} <LocalTime date={invitation.expiresAt} dayOnly />.
                       {!hasLogin && " You can add a lease and charges already. Emails about them go to this address."}
                     </>
                   ) : hasLogin ? (
@@ -148,6 +148,12 @@ export default async function TenantPage({
                     "They have no login, and you record their payments yourself. If they have an email address, you can invite them."
                   )}
                 </p>
+                {/* On every invitation, so it doesn't give away who has an account */}
+                {invitation && !hasLogin && (
+                  <p className="text-sm text-muted">
+                    If they already have a PropManager account with another company, they can&apos;t accept. Ask them for another email address.
+                  </p>
+                )}
                 <LockedForm locked={readOnly} note="Your company is read-only, so nobody can be invited.">
                   <div className="space-y-4">
                     {(invitation || hasLogin) && (

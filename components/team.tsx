@@ -2,10 +2,9 @@ import { cancelInvite, removeTeamManager, sendAgain, sendInvitation } from "@/ap
 import type { getTeam } from "@/lib/team";
 import { ActionButton } from "./action-button";
 import { InviteForm } from "./invite-form";
+import { LocalTime } from "./local-time";
 import { LockedForm } from "./locked";
 import { Badge, StatusBadge } from "./status-badge";
-
-const formatDate = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
 // The managers of one company, for its owner and for admins
 export function Team({ team, readOnly }: { team: NonNullable<Awaited<ReturnType<typeof getTeam>>>; readOnly: boolean }) {
@@ -62,7 +61,7 @@ export function Team({ team, readOnly }: { team: NonNullable<Awaited<ReturnType<
                     <p className="font-medium break-all">{i.email}</p>
                     <p className="break-words text-muted">{i.access}</p>
                     <p className="break-words text-xs text-muted">
-                      Invited by {i.invitedBy}. {i.expired ? "The link has expired." : `The link works until ${formatDate(i.expiresAt)}.`}
+                      Invited by {i.invitedBy}. {i.expired ? "The link has expired." : <>The link works until <LocalTime date={i.expiresAt} dayOnly />.</>}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">

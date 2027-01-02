@@ -42,7 +42,7 @@ export function buildTenantHasAccountEmail(input: { inviter: string; company: st
   const { inviter, company } = input;
   return build(`${company} invites you to PropManager`, [
     `${inviter} from ${company} invited you to set up a tenant account on PropManager.`,
-    "This email address already has a PropManager account. If it is with ${company}, just sign in. Otherwise, ask them to invite you at another email address, because an account can't be in two companies.",
+    `This email address already has a PropManager account. If it is with ${company}, just sign in. Otherwise, ask them to invite you at another email address, because an account can't be in two companies.`,
     `If you don't know ${company}, you can ignore this email. Nothing about your account has changed.`,
   ]);
 }
