@@ -308,6 +308,29 @@ describe.skipIf(!process.env.CI)("inviting tenants (database)", () => {
     }
   });
 
+  it("only speaks of deleting a login when there is one", async () => {
+    const { id, token } = await invited();
+    const name = `Gus ${randomUUID()}`;
+    await createTenant({}, form({ how: "without", name, phone: "", email: "" }));
+    const without = await prisma.tenant.findFirstOrThrow({ where: { user: { name } } });
+    const expectNone = async (tenantId: string, badge: string) => {
+      const html = await show(TenantPage(params(tenantId)));
+      expect(html).toContain(badge);
+      expect(html).toContain("no PropManager account is deleted");
+      expect(html).not.toContain("and their login");
+    };
+    await expectNone(without.id, "No login");
+    await expectNone(id, "Invited");
+    await expire(id);
+    await expectNone(id, "Invitation expired");
+    await cancelTenantInvite(id, {});
+    await expectNone(id, "cancelled");
+    expect(await sendTenantInvitation(id, {})).toMatchObject({ ok: true });
+    expect(await accept(token)).toMatchObject({ ok: false });
+    expect(await accept(tokenFor((await prisma.tenantInvitation.findUniqueOrThrow({ where: { tenantId: id } })).email))).toMatchObject({ ok: true });
+    expect(await show(TenantPage(params(id)))).toContain("Deletes the tenant and their login");
+  });
+
   it("doesn't delete a login made after the page was opened", async () => {
     const { id, userId, token } = await invited();
     expect(await accept(token)).toMatchObject({ ok: true });
