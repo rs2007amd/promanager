@@ -274,9 +274,12 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
         team: await show(TeamPage()),
         byAdmin,
       };
-      return Object.fromEntries(Object.entries(pages).map(([name, html]) => [name, usable(html)]));
+      const found = Object.fromEntries(Object.entries(pages).map(([name, html]) => [name, usable(html)]));
+      // The last one on the team pages, and never locked
+      for (const page of ["team", "byAdmin"]) expect(found[page].pop()).toBe("Save contact email");
+      return found;
     };
-    const team = ["Remove", "Send again", "Cancel", "Send invitation", "Save contact email"];
+    const team = ["Remove", "Send again", "Cancel", "Send invitation"];
     const everything = {
       dashboard: ["New lease"],
       properties: ["Add property"],
@@ -304,8 +307,8 @@ describe.skipIf(!process.env.CI)("plans and billing (database)", () => {
       unit: ["Archive unit", "Delete unit"],
       archivedUnit: ["Delete unit"],
       tenant: ["Reset password", "Delete tenant"],
-      team: ["Remove", "Cancel", "Save contact email"],
-      byAdmin: ["Remove", "Cancel", "Save contact email"],
+      team: ["Remove", "Cancel"],
+      byAdmin: ["Remove", "Cancel"],
     });
     expect(await property()).not.toContain("Add a unit");
 

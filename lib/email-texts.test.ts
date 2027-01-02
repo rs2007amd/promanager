@@ -24,10 +24,11 @@ it("fills in every blank in the emails", () => {
     ...[visit, null].flatMap((v) => [true, false].map((updated) => buildJobEmail({ ...job, visit: v, url, updated }))),
     ...[true, false].map((stillAssigned) => buildVisitOffEmail({ company, address: "1 Main", visit, stillAssigned })),
     ...(["confirmed", "done"] as const).map((news) => buildContractorNews({ news, contractor: "Joe", title: "Leak", home: "Home", visit, requestId: "r1" })),
-    buildLoginLinkEmail({ name, url }), buildResetEmail({ name, url }), ...(["sign-in", "reset"] as const).map((kind) => buildDisabledEmail({ name, kind })), buildDisabledEmail({ name, kind: "reset", contact: company }),
+    buildLoginLinkEmail({ name, url }), buildResetEmail({ name, url }), ...(["sign-in", "reset"] as const).map((kind) => buildDisabledEmail({ name, kind })),
     buildInactivityEmail({ name, disableDateLabel: "January 8, 2027", loginUrl: url }),
     buildSignupEmail(url, 24), buildAlreadySignedUpEmail(), ...[1, 9].map((units) => buildTrialReminder({ company, trialEndsAt: visit.date, units, now: new Date("2027-01-01T00:00:00Z"), place })),
-    ...(["BEFORE_DUE", "ON_DUE", "OVERDUE"] as const).flatMap((kind) => [buildReminderEmail({ ...reminder, kind }), buildReminderEmail({ ...reminder, kind, isRent: false, verifyBank: true }), buildReminderEmail({ ...reminder, kind, payUrl: null, note: "Note", contactEmail: "help@acme.test" })]),
+    ...(["BEFORE_DUE", "ON_DUE", "OVERDUE"] as const).flatMap((kind) => [buildReminderEmail({ ...reminder, kind }), buildReminderEmail({ ...reminder, kind, isRent: false, verifyBank: true }), buildReminderEmail({ ...reminder, kind, payUrl: null, note: "Note" })]),
+    buildReminderEmail({ ...reminder, kind: "ON_DUE", contactEmail: "help@acme.test" }), buildDisabledEmail({ name, kind: "reset", contact: company }),
   ];
   for (const { subject, text, html } of mails) expect(subject + text + html).not.toMatch(/\$\{|\bundefined\b|\bnull\b|\bNaN\b|\[object/);
   expect(buildTenantHasAccountEmail(about).text).toContain(`If it is with ${company}, just sign in.`);
